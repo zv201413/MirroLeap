@@ -69,11 +69,14 @@ def main():
             for name in names
         ]
         definition.write_text("EXPORTS\n" + "\n".join(forwarded) + "\n", encoding="ascii")
+        linker_options = ["-fuse-ld=lld"] if "clang-cl" in args.compiler.lower() else []
         subprocess.run(
-            [args.compiler, "/nologo", "/LD", "/O2", "/MT", str(source), "kernel32.lib",
+            [args.compiler, *linker_options, "/nologo", "/LD", "/O2", "/MT", str(source), "kernel32.lib",
              "/link", "/MACHINE:X64", f"/DEF:{definition}", f"/OUT:{output}"],
             cwd=temp, check=True,
         )
+    if set(export_names(output.read_bytes())) != set(names):
+        raise ValueError("The SDL adapter does not match the original export table")
     print(output)
 
 

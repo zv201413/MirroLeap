@@ -81,7 +81,7 @@ jobs:
           $sdl = Get-ChildItem -LiteralPath $receiverDir -Recurse -File -Filter 'SDL2.dll' | Select-Object -First 1
           if (!$sdl) { throw 'AirPlay-Windows SDL2.dll is missing' }
           $adapter = Join-Path $env:RUNNER_TEMP 'airplay-sdl-background.dll'
-          python scripts/build-airplay-sdl-background.py $sdl.FullName $adapter
+          python scripts/build-airplay-sdl-background.py $sdl.FullName $adapter --compiler clang-cl.exe
           "MIRROLEAP_AIRPLAY_SDL_ADAPTER=$adapter" >> $env:GITHUB_ENV
       - run: npm ci
       - name: Build installers
