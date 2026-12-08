@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory)][string]$UsbMirrorSource,
     [Parameter(Mandatory)][string]$UsbMirrorExe,
     [Parameter(Mandatory)][string]$Output,
-    [ValidateSet('cl.exe', 'clang-cl.exe')][string]$CoreCompiler
+    [ValidateSet('cl.exe', 'clang-cl.exe')][string]$CppCompiler
 )
 $ErrorActionPreference = 'Stop'
 $source = (Resolve-Path -LiteralPath $UsbMirrorSource).Path
@@ -27,9 +27,9 @@ $usbHeaders = Join-Path $source 'src'
 $preview = Join-Path $payload.FullName 'MirroLeapUsbPreview.exe'
 $object = Join-Path $stage.FullName 'preview.obj'
 $compiler = if (Get-Command clang-cl.exe -ErrorAction SilentlyContinue) { 'clang-cl.exe' } else { 'cl.exe' }
-if (!$CoreCompiler) { $CoreCompiler = $compiler }
+if (!$CppCompiler) { $CppCompiler = $compiler }
 $captureSource = Join-Path $source 'third_party/capture-engine'
-& python (Join-Path $PSScriptRoot 'build-ios-capture-core.py') $captureSource (Join-Path $payload.FullName 'iPhoneMirror.Core.dll') --compiler $CoreCompiler
+& python (Join-Path $PSScriptRoot 'build-ios-capture-core.py') $captureSource (Join-Path $payload.FullName 'iPhoneMirror.Core.dll') --compiler $CppCompiler
 if ($LASTEXITCODE -ne 0) { throw 'USB capture core did not compile or pass recovery tests.' }
 $libusbSource = Join-Path $source 'third_party/capture-engine/third_party/libusb-win32/source/src'
 & python (Join-Path $PSScriptRoot 'build-ios-libusb-read.py') $payload.FullName $libusbSource --compiler $compiler
@@ -37,8 +37,8 @@ if ($LASTEXITCODE -ne 0) { throw 'USB bulk read adapter did not compile.' }
 $compilerArgs = @('/nologo','/std:c++17','/O2','/MT','/EHsc','/utf-8','/DUNICODE','/D_UNICODE','/DNOMINMAX','/DWIN32_LEAN_AND_MEAN',
     "/I$coreHeaders", "/I$usbHeaders", "/Fo$object", "/Fe$preview", (Join-Path $PSScriptRoot 'ios-usb-preview.cpp'),
     '/link','/SUBSYSTEM:WINDOWS','user32.lib','shell32.lib','gdi32.lib','ole32.lib','setupapi.lib','cfgmgr32.lib','advapi32.lib')
-if ($compiler -eq 'clang-cl.exe') { $compilerArgs = @('-fuse-ld=lld') + $compilerArgs }
-& $compiler @compilerArgs
+if ($CppCompiler -eq 'clang-cl.exe') { $compilerArgs = @('-fuse-ld=lld') + $compilerArgs }
+& $CppCompiler @compilerArgs
 if ($LASTEXITCODE -ne 0) { throw 'USB preview did not compile.' }
 $test = Start-Process -FilePath $preview -ArgumentList '--self-test-usb' -WindowStyle Hidden -PassThru -Wait `
     -RedirectStandardOutput (Join-Path $stage.FullName 'self-test.txt')
