@@ -68,7 +68,7 @@ jobs:
           $usbMirror = Join-Path $env:RUNNER_TEMP 'USBMirror-0.4.1-win-x64.exe'
           $usbBundle = Join-Path $env:RUNNER_TEMP 'ios-usb-bundle.zip'
           curl.exe --fail --location --retry 3 --output $usbMirror https://github.com/elghifari/USBMirror/releases/download/v0.4.1/USBMirror-0.4.1-win-x64.exe
-          ./scripts/build-ios-usb.ps1 -UsbMirrorSource $source -UsbMirrorExe $usbMirror -Output $usbBundle
+          ./scripts/build-ios-usb.ps1 -UsbMirrorSource $source -UsbMirrorExe $usbMirror -Output $usbBundle -CoreCompiler cl.exe
           "MIRROLEAP_IOS_USB_BUNDLE=$usbBundle" >> $env:GITHUB_ENV
 
           $receiver = Join-Path $env:RUNNER_TEMP 'airplay-windows-v0.4.1-x64.zip'

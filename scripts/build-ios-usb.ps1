@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory)][string]$UsbMirrorSource,
     [Parameter(Mandatory)][string]$UsbMirrorExe,
-    [Parameter(Mandatory)][string]$Output
+    [Parameter(Mandatory)][string]$Output,
+    [ValidateSet('cl.exe', 'clang-cl.exe')][string]$CoreCompiler
 )
 $ErrorActionPreference = 'Stop'
 $source = (Resolve-Path -LiteralPath $UsbMirrorSource).Path
@@ -26,8 +27,9 @@ $usbHeaders = Join-Path $source 'src'
 $preview = Join-Path $payload.FullName 'MirroLeapUsbPreview.exe'
 $object = Join-Path $stage.FullName 'preview.obj'
 $compiler = if (Get-Command clang-cl.exe -ErrorAction SilentlyContinue) { 'clang-cl.exe' } else { 'cl.exe' }
+if (!$CoreCompiler) { $CoreCompiler = $compiler }
 $captureSource = Join-Path $source 'third_party/capture-engine'
-& python (Join-Path $PSScriptRoot 'build-ios-capture-core.py') $captureSource (Join-Path $payload.FullName 'iPhoneMirror.Core.dll') --compiler $compiler
+& python (Join-Path $PSScriptRoot 'build-ios-capture-core.py') $captureSource (Join-Path $payload.FullName 'iPhoneMirror.Core.dll') --compiler $CoreCompiler
 if ($LASTEXITCODE -ne 0) { throw 'USB capture core did not compile or pass recovery tests.' }
 $libusbSource = Join-Path $source 'third_party/capture-engine/third_party/libusb-win32/source/src'
 & python (Join-Path $PSScriptRoot 'build-ios-libusb-read.py') $payload.FullName $libusbSource --compiler $compiler
