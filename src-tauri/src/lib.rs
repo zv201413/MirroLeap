@@ -20,6 +20,10 @@ mod hq_runtime;
 mod app_update;
 mod ios_airplay;
 mod ios_diagnostics;
+#[cfg(any(target_os = "windows", target_os = "linux", test))]
+mod ios_file_exchange;
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+mod ios_files;
 mod ios_usb;
 #[cfg(target_os = "windows")]
 mod ios_bluetooth;
@@ -148,6 +152,8 @@ pub fn run() {
                 final_capture_hint: Mutex::new(HashMap::new()),
             });
             app.manage(ios_airplay::IosAirplayState::default());
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            app.manage(ios_files::PanelState::default());
             #[cfg(target_os = "windows")]
             ios_usb::start(app.handle());
 
@@ -173,12 +179,27 @@ pub fn run() {
             // The AirPlay receiver is a separate Windows process. When the
             // user closes MirroLeap's MAIN window, stop that process before
             // the UI disappears so its borderless mirror cannot be stranded.
-            #[cfg(target_os="windows")]
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
             if window.label()=="main" &&
                 matches!(event,tauri::WindowEvent::CloseRequested{..}) {
+                #[cfg(target_os = "windows")]
                 ios_airplay::shutdown(window.app_handle());
+                ios_files::stop(window.app_handle());
+                if let Some(panel) = window.app_handle().get_webview_window(ios_files::WINDOW) {
+                    let _ = panel.close();
+                }
             }
-            #[cfg(not(target_os="windows"))]
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            if window.label() == ios_files::WINDOW {
+                match event {
+                    tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
+                        ios_files::stage_os_drop(window.app_handle().clone(), paths.clone());
+                    }
+                    tauri::WindowEvent::CloseRequested { .. } => ios_files::stop(window.app_handle()),
+                    _ => {}
+                }
+            }
+            #[cfg(not(any(target_os = "windows", target_os = "linux")))]
             let _=(window,event);
         })
         .invoke_handler(tauri::generate_handler![
@@ -198,6 +219,18 @@ pub fn run() {
             ios_airplay::ios_airplay_open_source,
             ios_usb::ios_usb_install_driver,
             ios_usb::ios_usb_control,
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            ios_files::ios_files_open,
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            ios_files::ios_files_addresses,
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            ios_files::ios_files_start,
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            ios_files::ios_files_stop,
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            ios_files::ios_files_status,
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            ios_files::ios_files_drag,
             commands::get_devices,
             commands::adb_connect,
             commands::adb_usb_to_wireless,
@@ -252,11 +285,13 @@ pub fn run() {
         .run(|app,event|{
             // Also cover programmatic quit/update paths that skip main Close.
             // Idempotent with the main-window handler above.
-            #[cfg(target_os="windows")]
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
             if matches!(event,tauri::RunEvent::Exit){
+                #[cfg(target_os = "windows")]
                 ios_airplay::shutdown(app);
+                ios_files::stop(app);
             }
-            #[cfg(not(target_os="windows"))]
+            #[cfg(not(any(target_os = "windows", target_os = "linux")))]
             let _=(app,event);
         });
 }

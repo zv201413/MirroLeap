@@ -40,10 +40,22 @@ tauri-plugin-global-shortcut = "2"
 tauri-plugin-updater = { version = "=2.14.0", default-features = false, features = ["rustls-tls"] }
 tauri-plugin-process = "2.4.0"
 
-# Windows-only: read the scrcpy mirror window's client-area position natively
-# (EnumWindows + ClientToScreen) to persist it across sessions. Match
-# Tauri 2.12's 0.62 HWND types; mixing 0.61 and 0.62 breaks native HWND APIs.
+[target.'cfg(any(target_os = "windows", target_os = "linux"))'.dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+futures-util = "0.3"
+getrandom = "0.4"
+if-addrs = "0.15"
+percent-encoding = "2.3"
+qrcode = { version = "0.14", default-features = false }
+tempfile = "3"
+tokio-util = { version = "0.7", features = ["io"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
+
+# Match the HWND bindings used by Tauri 2.12.
 [target.'cfg(windows)'.dependencies]
+drag = "2.1"
 windows = { version = "0.62", features = [
     "Devices_Bluetooth_GenericAttributeProfile",
     "Devices_Enumeration",
@@ -69,3 +81,11 @@ windows = { version = "0.62", features = [
     "Win32_System_WinRT_Graphics_Capture",
     "Win32_Security",
 ] }
+
+[dev-dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+futures-util = "0.3"
+getrandom = "0.4"
+percent-encoding = "2.3"
+tempfile = "3"
+tokio-util = { version = "0.7", features = ["io"] }

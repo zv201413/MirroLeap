@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MirroLeap</title>
+<style>
+  :root { color-scheme: light dark; font: 14px Inter, system-ui, sans-serif; }
+  body { max-width: 38rem; margin: auto; padding: 1.25rem; }
+  h1 { font-size: 1.35rem; margin: 0 0 .7rem; }
+  h2 { font-size: 1rem; margin-bottom: .45rem; }
+  p { line-height: 1.45; }
+  button, select, input { font: inherit; }
+  button, select, input { padding: .5rem .7rem; border-radius: .45rem; border: 1px solid GrayText; }
+  button:enabled { cursor: pointer; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
+  #start { background: #2359bb; color: white; border-color: #2359bb; }
+  #pairing img { width: 138px; max-width: 100%; image-rendering: pixelated; }
+  #qr { display: flex; align-items: flex-start; gap: .8rem; flex-wrap: wrap; }
+  #qr input { flex: 1; min-width: 10rem; max-width: 100%; }
+  #drop-zone { padding: .9rem; border: 1px dashed GrayText; border-radius: .5rem; }
+  body.drag-over #drop-zone { border-color: #2359bb; background: color-mix(in srgb, #2359bb 17%, Canvas); }
+  ul { padding: 0; list-style: none; }
+  li { margin: .3rem 0; overflow-wrap: anywhere; }
+  #received button { width: 100%; text-align: start; cursor: grab; user-select: none; }
+  #status { overflow-wrap: anywhere; }
+</style>
+<main>
+  <h1 id="title">iPhone / iPad 文件传输</h1>
+  <p id="network-hint">让手机和电脑连到同一局域网。</p>
+  <div class="controls">
+    <label id="address-label" for="address">电脑局域网地址</label>
+    <select id="address"></select>
+    <button id="start" type="button">开始</button>
+    <button id="stop" type="button" hidden>断开</button>
+  </div>
+  <section id="pairing" hidden>
+    <p id="pairing-status" role="status"></p>
+    <div id="qr">
+      <img id="code" alt="配对二维码">
+      <input id="url" aria-label="配对链接" readonly>
+    </div>
+  </section>
+  <section id="exchange" hidden>
+    <h2 id="send-title">发送到 iPhone / iPad</h2>
+    <div id="drop-zone">把电脑文件拖到此窗口，然后在手机上下载。</div>
+    <ul id="outgoing"></ul>
+    <h2 id="receive-title">从 iPhone / iPad 收到</h2>
+    <p id="receive-hint">在手机上选取文件。收到后，从下面拖到文件管理器。</p>
+    <ul id="received"></ul>
+  </section>
+  <p id="status" role="status"></p>
+</main>
+<script>
+  const zh = navigator.language.toLowerCase().startsWith('zh');
+  const t = (chinese, english) => zh ? chinese : english;
+  const el = id => document.getElementById(id);
+  const {core, event: tauriEvents} = window.__TAURI__;
+  const invoke = core.invoke;
+  document.documentElement.lang = zh ? 'zh-CN' : 'en';
+  for (const [id, chinese, english] of [
+    ['title', 'iPhone / iPad 文件传输', 'iPhone / iPad file transfer'],
+    ['network-hint', '让手机和电脑连到同一局域网。', 'Connect the phone and PC to the same local network.'],
+    ['address-label', '电脑局域网地址', 'PC network address'],
+    ['start', '开始', 'Start'], ['stop', '断开', 'Disconnect'],
+    ['send-title', '发送到 iPhone / iPad', 'Send to iPhone / iPad'],
+    ['drop-zone', '把电脑文件拖到此窗口，然后在手机上下载。', 'Drop PC files onto this window, then download them on your phone.'],
+    ['receive-title', '从 iPhone / iPad 收到', 'Received from iPhone / iPad'],
+    ['receive-hint', '在手机上选取文件。收到后，从下面拖到文件管理器。', 'Choose files on your phone, then drag them from below into your file manager.'],
+  ]) el(id).textContent = t(chinese, english);
+  el('code').alt = t('配对二维码', 'Pairing QR code');
+  el('url').setAttribute('aria-label', t('配对链接', 'Pairing link'));
+
+  let active = false;
+  let lastFiles = '';
+  let dragCandidate = null;
+  let nativeDrag = false;
+  const status = el('status');
+  const address = el('address');
+
+  async function loadAddresses() {
+    el('start').disabled = true;
+    const addresses = await invoke('ios_files_addresses');
+    address.replaceChildren(...addresses.map(ip => new Option(ip, ip)));
+    el('start').disabled = !addresses.length;
+    status.textContent = addresses.length ? '' : t('找不到可用的局域网 IPv4 地址。', 'No local IPv4 address is available.');
+  }
+
+  function renderFiles(files) {
+    const key = JSON.stringify(files);
+    if (key === lastFiles) return;
+    lastFiles = key;
+    const outgoing = [];
+    const received = [];
+    for (const file of files) {
+      const li = document.createElement('li');
+      const details = file.name + ' · ' + new Intl.NumberFormat(undefined, {
+        style: 'unit', unit: 'byte', notation: 'compact',
+      }).format(file.size);
+      if (file.received) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = details;
+        button.dataset.file = file.id;
+        li.append(button);
+        received.push(li);
+      } else {
+        li.textContent = details;
+        outgoing.push(li);
+      }
+    }
+    el('received').replaceChildren(...received);
+    el('outgoing').replaceChildren(...outgoing);
+  }
+
+  async function refresh() {
+    if (active) {
+      try {
+        const snapshot = await invoke('ios_files_status');
+        if (snapshot && active) {
+          el('pairing-status').textContent = snapshot.paired ? t('手机已配对', 'Phone paired') :
+            t('用 iPhone 或 iPad 相机扫码，在 Safari 打开。', 'Scan with your iPhone or iPad camera and open in Safari.');
+          renderFiles(snapshot.files);
+        }
+      } catch (error) {
+        status.textContent = String(error);
+      }
+    }
+    setTimeout(refresh, 750);
+  }
+
+  el('start').addEventListener('click', async () => {
+    el('start').disabled = true;
+    status.textContent = '';
+    try {
+      const pairing = await invoke('ios_files_start', {address: address.value});
+      active = true;
+      address.disabled = true;
+      el('start').hidden = true;
+      el('stop').hidden = false;
+      el('code').src = pairing.qrPng;
+      el('url').value = pairing.url;
+      el('pairing').hidden = false;
+      el('exchange').hidden = false;
+      el('pairing-status').textContent = t('用 iPhone 或 iPad 相机扫码，在 Safari 打开。', 'Scan with your iPhone or iPad camera and open in Safari.');
+    } catch (error) {
+      status.textContent = String(error);
+    } finally {
+      el('start').disabled = !address.value;
+    }
+  });
+
+  el('stop').addEventListener('click', async () => {
+    try {
+      await invoke('ios_files_stop');
+      active = false;
+      el('start').hidden = false;
+      el('stop').hidden = true;
+      address.disabled = false;
+      el('pairing').hidden = true;
+      el('exchange').hidden = true;
+      el('code').removeAttribute('src');
+      el('url').value = '';
+      renderFiles([]);
+      await loadAddresses();
+    } catch (error) {
+      status.textContent = String(error);
+    }
+  });
+  el('url').addEventListener('focus', event => event.target.select());
+
+  el('received').addEventListener('pointerdown', event => {
+    const file = event.target.closest('[data-file]');
+    if (event.button !== 0 || !file || !active || nativeDrag) return;
+    dragCandidate = {id: Number(file.dataset.file), x: event.clientX, y: event.clientY};
+    event.preventDefault();
+  });
+  window.addEventListener('pointermove', async event => {
+    const start = dragCandidate;
+    if (!(event.buttons & 1)) dragCandidate = null;
+    if (!dragCandidate || nativeDrag ||
+        Math.hypot(event.clientX - start.x, event.clientY - start.y) < 5) return;
+    dragCandidate = null;
+    nativeDrag = true;
+    try {
+      await invoke('ios_files_drag', {id: start.id});
+    } catch (error) {
+      status.textContent = String(error);
+    } finally {
+      nativeDrag = false;
+    }
+  });
+  window.addEventListener('pointerup', () => { dragCandidate = null; });
+  window.addEventListener('pointercancel', () => { dragCandidate = null; });
+  window.addEventListener('blur', () => { dragCandidate = null; });
+
+  for (const type of ['drag-enter', 'drag-leave', 'drag-drop']) {
+    void tauriEvents.listen('tauri://' + type, () => {
+      document.body.classList.toggle('drag-over', active && type === 'drag-enter');
+    });
+  }
+  void tauriEvents.listen('ios-files-drop', ({payload}) => {
+    if (!active) return;
+    status.textContent = payload.staging ? t('正在准备文件…', 'Preparing files…') :
+      payload.failed.length ? t('无法准备：', 'Could not prepare: ') + payload.failed.join(', ') : '';
+  });
+  void loadAddresses().catch(error => { status.textContent = String(error); });
+  void refresh();
+</script>
+</html>

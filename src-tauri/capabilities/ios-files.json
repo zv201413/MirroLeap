@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "ios-files",
+  "description": "Listen for the iOS file transfer window's native drop and progress events.",
+  "windows": ["ios-files"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

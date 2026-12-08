@@ -1,10 +1,11 @@
 import {useEffect,useState,type FormEvent,type MouseEvent} from 'react';
 import {invoke} from '@tauri-apps/api/core';
-import {Airplay,CheckCircle2,ChevronDown,ChevronUp,Download,Expand,ExternalLink,
+import {Airplay,ArrowLeftRight,CheckCircle2,ChevronDown,ChevronUp,Download,Expand,ExternalLink,
     Info,LoaderCircle,MonitorPlay,Pencil,ShieldCheck,Square,Usb} from 'lucide-react';
 
 export type IosAirplayStatus = {
     supported:boolean;
+    fileTransferSupported?:boolean;
     installed:boolean;
     running:boolean;
     installing:boolean;
@@ -230,6 +231,22 @@ export default function IosReceiverPanel({locale}:Props) {
     const style=status?.windowStyle || (status?.compactMode===false?'classic':'device-auto');
     const quality=status?.qualityTier || 'adaptive';
     const canChangeStyle=!working && Boolean(status?.installed) && (!isRunning || style!=='classic');
+    const fileTransferButton=(status?.fileTransferSupported ?? status?.supported) && <button type="button"
+        onClick={()=>void invoke('ios_files_open').catch(error=>setError(String(error)))}
+        className="ml-primary-action !w-auto px-3 !min-h-10 inline-flex items-center gap-2">
+        <ArrowLeftRight size={15} aria-hidden="true"/>
+        {copy('文件传输','File transfer')}
+    </button>;
+
+    if (status?.fileTransferSupported && !status.supported) {
+        return <section className="ml-card p-3 sm:p-4 mb-3" aria-label={copy('iPhone / iPad 无线文件','iPhone / iPad wireless files')}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="text-sm font-bold">{copy('iPhone / iPad 无线文件','iPhone / iPad wireless files')}</h3>
+                {fileTransferButton}
+            </div>
+            {error && <p className="mt-2 text-sm" role="alert">{error}</p>}
+        </section>;
+    }
 
     return <section id="ios-airplay-home" aria-label={copy('iPhone / iPad 投屏','iPhone / iPad mirroring')}
         className="ml-card p-3 sm:p-4 mb-3" data-testid="ios-home-panel">
@@ -265,6 +282,7 @@ export default function IosReceiverPanel({locale}:Props) {
                     </p>}
                 </div>}
             </div>
+            {fileTransferButton}
             {hasUsb && <button type="button" onClick={()=>void controlUsb(!usbActive)}
                 disabled={working || (!usbActive && !usbCanStart)}
                 className={(usbActive?'ml-stop-action':'ml-primary-action')+

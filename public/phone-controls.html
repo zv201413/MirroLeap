@@ -433,6 +433,9 @@
         <button id="quick-ios-bluetooth" hidden title="连接 iPhone 或 iPad 蓝牙控制">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 2v20l6-5L6 7m6-5 6 5L6 17"/></svg><span>连接蓝牙</span>
         </button>
+        <button id="quick-ios-files" hidden title="打开无线文件传输">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 8h16m-4-4 4 4-4 4M20 16H4m4-4-4 4 4 4"/></svg>文件
+        </button>
         <button id="quick-rotate" aria-label="旋转画面" title="请求 Android 真正切换横竖屏（临时固定方向，正常停止投屏时恢复原来的旋转设置）">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M17 3a9 9 0 1 1-11 2M17 3v6h-6"/></svg>旋转
         </button>
@@ -508,6 +511,7 @@
         }
         for (const button of iosKeys) button.disabled = true;
         bluetoothButton.hidden = false;
+        document.getElementById('quick-ios-files').hidden = false;
         document.getElementById('quick-back').title = '返回上一页（⌘+[，适用于 Safari 等支持该快捷键的应用）';
         document.getElementById('quick-power').title = '打开 iPhone 或 iPad 的锁屏界面';
         document.getElementById('quick-camera-edge').hidden = false;
@@ -1007,6 +1011,11 @@
           presenterSwitching=false;
           await syncPresentState();
         }
+      });
+      document.getElementById('quick-ios-files').addEventListener('click', async () => {
+        if (!airplay || !document.body.classList.contains('quick-open')) return;
+        try { await invoke('ios_files'); }
+        catch (error) { report(error); }
       });
       document.getElementById('quick-top').addEventListener('click', async () => {
         const button=document.getElementById('quick-top');

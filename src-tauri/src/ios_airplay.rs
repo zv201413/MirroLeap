@@ -67,6 +67,7 @@ impl Drop for IosAirplayState {
 #[serde(rename_all = "camelCase")]
 pub struct IosAirplayStatus {
     pub supported: bool,
+    pub file_transfer_supported: bool,
     pub installed: bool,
     /// This is the RECEIVER PROCESS state, not proof of a connected iPhone.
     pub running: bool,
@@ -605,6 +606,7 @@ fn status_for(app: &AppHandle, state: &IosAirplayState) -> Result<IosAirplayStat
         let next_receiver_name=preferred.filter(|name|is_running && name!=&receiver_name);
         Ok(IosAirplayStatus {
             supported: true,
+            file_transfer_supported: true,
             installed: installed(&root),
             running: is_running,
             installing: state.install_gate.try_lock().is_err(),
@@ -637,6 +639,7 @@ fn status_for(app: &AppHandle, state: &IosAirplayState) -> Result<IosAirplayStat
         let _=(app,state);
         Ok(IosAirplayStatus {
             supported: false, installed: false, running: false, installing: false,
+            file_transfer_supported: cfg!(target_os = "linux"),
             receiver_name: ENGINE_NAME.to_string(),
             next_receiver_name:None,
             receiver_ip:None,receiver_ready:false,

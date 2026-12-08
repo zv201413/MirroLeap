@@ -1,0 +1,104 @@
+name: MirroLeap Windows and Linux packages
+
+on:
+  push:
+    branches: [main, feat/ios-wireless-file-drop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  packages:
+    name: ${{ matrix.artifact }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            artifact: MirroLeap-Linux-x64
+            bundles: deb,appimage
+            paths: |
+              src-tauri/target/release/bundle/deb/*.deb
+              src-tauri/target/release/bundle/appimage/*.AppImage
+          - os: windows-latest
+            artifact: MirroLeap-Windows-x64
+            bundles: nsis
+            paths: |
+              src-tauri/target/release/bundle/nsis/*.exe
+              src-tauri/target/release/bundle/portable/*_x64_Portable.zip
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev patchelf
+      - name: Set up the Windows SDK for the iOS receiver
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Build the pinned Windows iOS receiver inputs
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $source = Join-Path $env:RUNNER_TEMP 'USBMirror'
+          git init $source
+          git -C $source fetch --depth=1 https://github.com/elghifari/USBMirror.git dccb2bcd29f672d0c7b6af9997bde7b60c9ab025
+          git -C $source checkout --detach FETCH_HEAD
+          git -C $source submodule update --init --recursive --depth=1
+          $usbMirror = Join-Path $env:RUNNER_TEMP 'USBMirror-0.4.1-win-x64.exe'
+          $usbBundle = Join-Path $env:RUNNER_TEMP 'ios-usb-bundle.zip'
+          curl.exe --fail --location --retry 3 --output $usbMirror https://github.com/elghifari/USBMirror/releases/download/v0.4.1/USBMirror-0.4.1-win-x64.exe
+          ./scripts/build-ios-usb.ps1 -UsbMirrorSource $source -UsbMirrorExe $usbMirror -Output $usbBundle
+          "MIRROLEAP_IOS_USB_BUNDLE=$usbBundle" >> $env:GITHUB_ENV
+
+          $receiver = Join-Path $env:RUNNER_TEMP 'airplay-windows-v0.4.1-x64.zip'
+          $receiverDir = Join-Path $env:RUNNER_TEMP 'AirPlay'
+          curl.exe --fail --location --retry 3 --output $receiver https://github.com/moieric11/AirPlay-Windows/releases/download/v0.4.1/airplay-windows-v0.4.1-x64.zip
+          if ((Get-FileHash -LiteralPath $receiver).Hash -ne '5F1792A96EFFFE84B220EDFA7286FA7670806226AA4D0B4B6C7E33DDD7747BF9') {
+            throw 'AirPlay-Windows receiver ZIP checksum mismatch'
+          }
+          Expand-Archive -LiteralPath $receiver -DestinationPath $receiverDir
+          $sdl = Get-ChildItem -LiteralPath $receiverDir -Recurse -File -Filter 'SDL2.dll' | Select-Object -First 1
+          if (!$sdl) { throw 'AirPlay-Windows SDL2.dll is missing' }
+          $adapter = Join-Path $env:RUNNER_TEMP 'airplay-sdl-background.dll'
+          python scripts/build-airplay-sdl-background.py $sdl.FullName $adapter
+          "MIRROLEAP_AIRPLAY_SDL_ADAPTER=$adapter" >> $env:GITHUB_ENV
+      - run: npm ci
+      - name: Build installers
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+          NO_STRIP: '1'
+          LINUXDEPLOY_EXCLUDE_LIBS: 'libwayland-client.so.0:libwayland-cursor.so.0:libwayland-egl.so.1:libwayland-server.so.0'
+        run: npm run tauri build -- --ci --no-sign --config src-tauri/tauri.packages.conf.json --bundles "${{ matrix.bundles }}" -- --locked
+      - name: Package the Windows portable build
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./scripts/windows-stage-portable.ps1
+          $version = (Get-Content -LiteralPath 'package.json' -Raw | ConvertFrom-Json).version
+          $bundle = New-Item -ItemType Directory -Path 'src-tauri/target/release/bundle/portable' -Force
+          Compress-Archive -Path 'release-portable/MirroLeap-Portable' -DestinationPath (Join-Path $bundle.FullName "MirroLeap_${version}_x64_Portable.zip")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.paths }}
+          if-no-files-found: error

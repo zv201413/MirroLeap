@@ -13,6 +13,14 @@ const ready:IosAirplayStatus={
 describe('single-page iOS AirPlay experience',()=>{
     beforeEach(()=>invokeMock.mockReset());
 
+    it('opens wireless file transfer on a host without the iOS receiver',async()=>{
+        invokeMock.mockResolvedValue({...ready,supported:false,fileTransferSupported:true});
+        render(<IosReceiverPanel locale="zh-CN"/>);
+        fireEvent.click(await screen.findByRole('button',{name:'文件传输'}));
+        expect(invokeMock).toHaveBeenCalledWith('ios_files_open');
+        expect(screen.queryByRole('button',{name:'安装 iOS 接收器'})).not.toBeInTheDocument();
+    });
+
     it('does not open an intermediate dialog or launch/install without a click',async()=>{
         invokeMock.mockResolvedValue(ready);
         render(<IosReceiverPanel locale="zh-CN"/>);

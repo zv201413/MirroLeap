@@ -2354,6 +2354,13 @@ async fn refresh_control_snapshot(app:&AppHandle,device:&str,hwnd:usize)->Result
 pub async fn control(app: &AppHandle, caller: &tauri::Window, action: &str) -> Result<bool, String> {
     let device = device_for_controls(app, caller)?;
     let airplay=is_ios_video(&device);
+    if action == "ios_files" {
+        if !airplay || !is_quick_open(&device) {
+            return Err("请从 iOS 投屏的快捷操作打开文件传输".into());
+        }
+        crate::ios_files::open_panel(app)?;
+        return Ok(true);
+    }
     let pid=mirror_pid(app,&device).ok_or("投屏会话已结束")?;
     let hwnd_value = crate::commands::find_window_by_pid(pid)
         .ok_or("投屏窗口不可见")?.0 as usize;
