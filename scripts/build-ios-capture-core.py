@@ -25,8 +25,8 @@ def main():
         work = Path(work)
         staged = work / "source"
         shutil.copytree(source / "src" / "Core", staged / "src" / "Core")
-        subprocess.run(["git", "apply", str(scripts / "ios-quicktime-video-recovery.patch")],
-                       cwd=staged, check=True)
+        patch = (scripts / "ios-quicktime-video-recovery.patch").read_bytes().replace(b"\r\n", b"\n")
+        subprocess.run(["git", "apply", "-"], input=patch, cwd=staged, check=True)
         core = staged / "src" / "Core"
         cmake = (core / "CMakeLists.txt").read_text(encoding="utf-8")
         sources = re.search(r"set\(IPHONEMIRROR_CORE_SOURCES\s+(.*?)\)", cmake, re.S).group(1).split()

@@ -61,6 +61,7 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           $source = Join-Path $env:RUNNER_TEMP 'USBMirror'
           git init $source
+          git -C $source config core.autocrlf false
           git -C $source fetch --depth=1 https://github.com/elghifari/USBMirror.git dccb2bcd29f672d0c7b6af9997bde7b60c9ab025
           git -C $source checkout --detach FETCH_HEAD
           git -C $source submodule update --init --recursive --depth=1
