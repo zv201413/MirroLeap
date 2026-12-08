@@ -1,6 +1,6 @@
 # <img src="src-tauri/icons/128x128.png" width="44" height="44" alt="MirroLeap 客户端图标"> MirroLeap
 
-把安卓、iPhone 和 iPad 的画面投到 Windows。投屏时可以用画笔、聚光灯和放大镜。
+把安卓、iPhone 和 iPad 的画面投到 Windows 或 Linux。Windows 投屏时可以用画笔、聚光灯和放大镜。
 
 **[下载 Windows 版](https://github.com/slobys/MirroLeap/releases/latest)** · Windows 10/11（64 位）
 
@@ -9,13 +9,20 @@
 ## 安卓投屏
 
 - **USB**。手机开启「USB 调试」，插线后在手机上确认授权。
-- **Wi-Fi**。手机和电脑连同一个网络。手机开启「无线调试」，电脑点「无线连接 / 配对设备」。
+- **扫码**。手机和电脑连同一个网络。电脑点「Android 扫码投屏」，在 Android 11 或以上版本的「开发者选项 → 无线调试 → 使用二维码配对设备」中扫描。连上后自动开始投屏。
+- **手动 Wi-Fi**。手机开启「无线调试」，电脑点「无线连接 / 配对设备」。
 
-连好后，在电脑上选中手机，点「开始投屏」。
+通过 USB 或手动 Wi-Fi 连好后，在电脑上选中手机，点「开始投屏」。
 
 ## iPhone / iPad 投屏
 
-需要 MirroLeap v5.4.1 或更新版本。
+### Linux
+
+让手机和电脑加入同一局域网。电脑点「iPhone / iPad → 扫码投屏」，用相机扫码并打开 Safari。然后在手机的「控制中心 → 屏幕镜像」选择页面显示的 MirroLeap 接收器，按提示输入验证码。
+
+Ubuntu 使用系统的 `uxplay`、`avahi-daemon`、`gstreamer1.0-plugins-bad` 和 `gstreamer1.0-libav`。Linux `.deb` 会向包管理器推荐这些组件。
+
+### Windows
 
 - **USB**。插线并解锁，弹出提示时点「信任」，然后在电脑上点「USB投屏」。
 - **Wi-Fi**。设备和电脑连同一个网络。电脑点「启动 iOS 投屏」，iPhone 或 iPad 打开「控制中心 → 屏幕镜像」，选电脑上显示的名称。

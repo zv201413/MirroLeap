@@ -63,7 +63,7 @@ export default function OnboardingModal({
                     <div className="flex-1 p-8 sm:p-12">
                         <div className="mb-10">
                             <h3 className="text-2xl font-black tracking-tight text-white mb-2 uppercase italic">{t('onboarding.setupCoreComponents')}</h3>
-                            <p className="text-zinc-500 text-sm font-medium">{t('onboarding.setupCoreSubtitle')}</p>
+                            <p className="ml-muted text-sm font-medium">{t('onboarding.setupCoreSubtitle')}</p>
                         </div>
 
                         <div className="space-y-8">
@@ -81,7 +81,7 @@ export default function OnboardingModal({
                                     <h4 className={`text-sm font-black uppercase tracking-widest ${isReady ? 'text-white' : 'text-zinc-400'}`}>
                                         {t('onboarding.binariesAndDrivers')}
                                     </h4>
-                                    <p className="text-xs text-zinc-500 leading-relaxed font-medium mb-4">
+                                    <p className="text-xs ml-muted leading-relaxed font-medium mb-4">
                                         {t('onboarding.binariesDescription')}
                                     </p>
 
@@ -112,7 +112,7 @@ export default function OnboardingModal({
                                                     <HelpCircle size={14} />
                                                     <span className="text-[10px] font-black uppercase tracking-widest">{t('onboarding.manualSetupFallback')}</span>
                                                 </div>
-                                                <p className="text-[10px] text-zinc-600 mb-3 leading-loose">
+                                                <p className="text-xs ml-muted mb-3 leading-relaxed">
                                                     {t('onboarding.manualSetupBefore')} <span className="text-zinc-400 font-bold">{t('onboarding.manualSetupAdministrator')}</span>{t('onboarding.manualSetupAfter')}
                                                 </p>
                                                 <a

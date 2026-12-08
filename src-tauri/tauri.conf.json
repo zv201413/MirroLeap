@@ -54,7 +54,12 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "createUpdaterArtifacts": true
+    "createUpdaterArtifacts": true,
+    "linux": {
+      "deb": {
+        "recommends": ["uxplay", "avahi-daemon", "gstreamer1.0-plugins-bad", "gstreamer1.0-libav"]
+      }
+    }
   },
   "plugins": {
     "updater": {

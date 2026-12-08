@@ -36,7 +36,7 @@ export default function UiScaleControl() {
             <span className="sr-only">{t('header.uiScale')}</span>
             <select
                 aria-label={t('header.uiScale')}
-                className="bg-transparent text-xs font-bold text-zinc-300 cursor-pointer outline-none"
+                className="ml-select ml-scale-select"
                 value={scale}
                 onChange={event => setScale(Number(event.target.value))}
             >

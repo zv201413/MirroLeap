@@ -1,4 +1,4 @@
-use crate::ios_file_exchange::{Exchange, FileInfo};
+use crate::ios_file_exchange::{Exchange, FileInfo, MirrorStatus};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::Serialize;
 use std::net::Ipv4Addr;
@@ -26,25 +26,39 @@ fn require_panel(window: &Window) -> Result<(), String> {
 }
 
 fn lan_addresses() -> Result<Vec<Ipv4Addr>, String> {
-    let mut ips = Vec::new();
+    let mut addresses = Vec::new();
     for interface in if_addrs::get_if_addrs().map_err(|error| error.to_string())? {
         if let std::net::IpAddr::V4(ip) = interface.ip() {
-            if (ip.is_private() || ip.is_link_local()) && !ips.contains(&ip) {
-                ips.push(ip);
+            if (ip.is_private() || ip.is_link_local())
+                && !addresses.iter().any(|&(existing, _)| existing == ip)
+            {
+                addresses.push((
+                    ip,
+                    (
+                        !interface.is_oper_up(),
+                        interface.is_p2p,
+                        ip.is_link_local(),
+                    ),
+                ));
             }
         }
     }
-    Ok(ips)
+    addresses.sort_by_key(|&(_, priority)| priority);
+    Ok(addresses.into_iter().map(|(ip, _)| ip).collect())
 }
 
-pub(crate) fn open_panel(app: &AppHandle) -> Result<(), String> {
+pub(crate) fn open_panel(app: &AppHandle, mirroring: bool) -> Result<(), String> {
     if let Some(window) = app.get_webview_window(WINDOW) {
         window.show().map_err(|error| error.to_string())?;
         window.unminimize().map_err(|error| error.to_string())?;
+        window
+            .eval(format!("window.setIosMirroring?.({mirroring})"))
+            .map_err(|error| error.to_string())?;
         return window.set_focus().map_err(|error| error.to_string());
     }
     WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App("ios-files.html".into()))
         .title("MirroLeap · iPhone / iPad")
+        .initialization_script(format!("window.__MIRROLEAP_IOS_MIRROR__ = {mirroring};"))
         .inner_size(470.0, 630.0)
         .min_inner_size(350.0, 430.0)
         .center()
@@ -54,11 +68,18 @@ pub(crate) fn open_panel(app: &AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub(crate) async fn ios_files_open(window: Window, app: AppHandle) -> Result<(), String> {
+pub(crate) async fn ios_files_open(
+    window: Window,
+    app: AppHandle,
+    mirroring: Option<bool>,
+) -> Result<(), String> {
     if window.label() != "main" {
         return Err("Open iOS file transfer from the main window".into());
     }
-    open_panel(&app)
+    open_panel(
+        &app,
+        cfg!(target_os = "linux") && mirroring.unwrap_or_default(),
+    )
 }
 
 #[tauri::command]
@@ -79,6 +100,7 @@ pub(crate) async fn ios_files_start(
     window: Window,
     app: AppHandle,
     address: Ipv4Addr,
+    mirroring: Option<bool>,
 ) -> Result<Pairing, String> {
     require_panel(&window)?;
     if !lan_addresses()?.contains(&address) {
@@ -92,6 +114,15 @@ pub(crate) async fn ios_files_start(
         }
         panel.generation
     };
+    let mirroring = mirroring.unwrap_or_default();
+    #[cfg(target_os = "linux")]
+    if mirroring {
+        crate::ios_uxplay::check_receiver().await?;
+    }
+    #[cfg(not(target_os = "linux"))]
+    if mirroring {
+        return Err("Scan to mirror is available on Linux".into());
+    }
     let cache = app
         .path()
         .app_cache_dir()
@@ -103,7 +134,7 @@ pub(crate) async fn ios_files_start(
         .or_else(|_| app.path().home_dir().map(|dir| dir.join("Downloads")))
         .map_err(|error| error.to_string())?
         .join("MirroLeap");
-    let exchange = Exchange::start(address.into(), &cache, received)
+    let exchange = Exchange::start(address.into(), &cache, received, mirroring)
         .await
         .map_err(|error| error.to_string())?;
     let url = exchange.pair_url();
@@ -119,12 +150,16 @@ pub(crate) async fn ios_files_start(
         exchange.stop();
         return Err("The transfer window changed while the session was starting".into());
     }
+    #[cfg(target_os = "linux")]
+    if mirroring {
+        tauri::async_runtime::spawn(crate::ios_uxplay::receive_after_scan(exchange.clone()));
+    }
     panel.exchange = Some(exchange);
     Ok(Pairing { url, qr_png })
 }
 
-fn pairing_qr(url: &str) -> Result<String, String> {
-    let code = qrcode::QrCode::new(url.as_bytes()).map_err(|error| error.to_string())?;
+pub(crate) fn pairing_qr(payload: &str) -> Result<String, String> {
+    let code = qrcode::QrCode::new(payload.as_bytes()).map_err(|error| error.to_string())?;
     let quiet_zone = 4;
     let modules = code.width() + quiet_zone * 2;
     let scale = 6;
@@ -176,6 +211,7 @@ pub(crate) fn ios_files_stop(window: Window, app: AppHandle) -> Result<(), Strin
 pub(crate) struct Snapshot {
     paired: bool,
     files: Vec<FileInfo>,
+    mirror: Option<MirrorStatus>,
 }
 
 #[tauri::command]
@@ -184,6 +220,7 @@ pub(crate) fn ios_files_status(window: Window, app: AppHandle) -> Result<Option<
     Ok(active(&app).map(|exchange| Snapshot {
         paired: exchange.paired(),
         files: exchange.files(),
+        mirror: exchange.mirror(),
     }))
 }
 

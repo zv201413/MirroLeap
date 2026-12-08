@@ -17,6 +17,7 @@ use tempfile::{NamedTempFile, TempDir, TempPath};
 use tokio::fs::File;
 use tokio::io::AsyncWriteExt;
 use tokio::net::TcpListener;
+use tokio::sync::Notify;
 use tokio_util::io::ReaderStream;
 use tokio_util::sync::CancellationToken;
 
@@ -35,6 +36,26 @@ struct Entry {
     path: PathBuf,
 }
 
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum MirrorPhase {
+    Waiting,
+    #[cfg(target_os = "linux")]
+    Starting,
+    #[cfg(target_os = "linux")]
+    Ready,
+    #[cfg(target_os = "linux")]
+    Failed,
+}
+
+#[derive(Clone, Serialize)]
+pub(crate) struct MirrorStatus {
+    pub(crate) name: String,
+    pub(crate) pin: u16,
+    phase: MirrorPhase,
+    error: Option<String>,
+}
+
 pub(crate) struct Exchange {
     address: String,
     token: String,
@@ -43,6 +64,8 @@ pub(crate) struct Exchange {
     entries: Mutex<Vec<Entry>>,
     next_id: AtomicU64,
     paired: AtomicBool,
+    pair_notification: Notify,
+    mirror: Mutex<Option<MirrorStatus>>,
     closed: CancellationToken,
 }
 
@@ -51,11 +74,24 @@ impl Exchange {
         ip: IpAddr,
         cache: &Path,
         received_dir: PathBuf,
+        mirroring: bool,
     ) -> io::Result<Arc<Self>> {
         let listener = TcpListener::bind((ip, 0)).await?;
         let address = format!("http://{}", listener.local_addr()?);
         let mut secret = [0; 24];
         getrandom::fill(&mut secret).map_err(|error| io::Error::other(error.to_string()))?;
+        let mirror = if mirroring {
+            let mut seed = [0; 5];
+            getrandom::fill(&mut seed).map_err(|error| io::Error::other(error.to_string()))?;
+            Some(MirrorStatus {
+                name: format!("MirroLeap-{:02X}{:02X}{:02X}", seed[0], seed[1], seed[2]),
+                pin: 1000 + u16::from_be_bytes([seed[3], seed[4]]) % 9000,
+                phase: MirrorPhase::Waiting,
+                error: None,
+            })
+        } else {
+            None
+        };
         tokio::fs::create_dir_all(cache).await?;
         tokio::fs::create_dir_all(&received_dir).await?;
         let exchange = Arc::new(Self {
@@ -66,11 +102,14 @@ impl Exchange {
             entries: Mutex::new(Vec::new()),
             next_id: AtomicU64::new(1),
             paired: AtomicBool::new(false),
+            pair_notification: Notify::new(),
+            mirror: Mutex::new(mirror),
             closed: CancellationToken::new(),
         });
         let router = Router::new()
             .route("/", get(phone_page))
             .route("/api/pair", post(pair))
+            .route("/api/mirror", get(mirror_status))
             .route("/api/files", get(files))
             .route("/api/download/{id}", get(download))
             .route("/api/upload", post(upload))
@@ -92,6 +131,33 @@ impl Exchange {
         self.paired.load(Ordering::Acquire)
     }
 
+    pub(crate) fn mirror(&self) -> Option<MirrorStatus> {
+        self.mirror.lock().unwrap().clone()
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) async fn wait_for_phone(&self) -> bool {
+        if !self.paired() {
+            tokio::select! {
+                _ = self.closed.cancelled() => return false,
+                _ = self.pair_notification.notified() => (),
+            }
+        }
+        !self.is_closed()
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) async fn wait_closed(&self) {
+        self.closed.cancelled().await;
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn set_mirror_phase(&self, phase: MirrorPhase, error: Option<String>) {
+        if let Some(mirror) = self.mirror.lock().unwrap().as_mut() {
+            mirror.phase = phase;
+            mirror.error = error;
+        }
+    }
     pub(crate) fn stop(&self) {
         self.closed.cancel();
     }
@@ -190,6 +256,7 @@ async fn pair(State(exchange): State<Arc<Exchange>>, headers: HeaderMap) -> impl
         return StatusCode::UNAUTHORIZED.into_response();
     }
     exchange.paired.store(true, Ordering::Release);
+    exchange.pair_notification.notify_one();
     (
         StatusCode::NO_CONTENT,
         [(
@@ -219,6 +286,20 @@ fn authorized(exchange: &Exchange, headers: &HeaderMap) -> bool {
                     cookie.trim().split_once('=') == Some((COOKIE, exchange.token.as_str()))
                 })
             })
+}
+
+async fn mirror_status(
+    State(exchange): State<Arc<Exchange>>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    if !authorized(&exchange, &headers) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    (
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(exchange.mirror()),
+    )
+        .into_response()
 }
 
 async fn files(State(exchange): State<Arc<Exchange>>, headers: HeaderMap) -> impl IntoResponse {
@@ -395,6 +476,56 @@ fn safe_file_name(raw: &str) -> String {
 mod tests {
     use super::*;
 
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn mirroring_waits_for_authenticated_scan() {
+        let temp = tempfile::tempdir().unwrap();
+        let exchange = Exchange::start(
+            "127.0.0.1".parse().unwrap(),
+            temp.path(),
+            temp.path().join("received"),
+            true,
+        )
+        .await
+        .unwrap();
+        let pair_url = exchange.pair_url();
+        let (address, token) = pair_url.split_once("/#").unwrap();
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let mirror = format!("{address}/api/mirror");
+        assert_eq!(
+            client.get(&mirror).send().await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert!(!exchange.paired());
+
+        let response = client
+            .post(format!("{address}/api/pair"))
+            .bearer_auth(token)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        assert!(exchange.wait_for_phone().await);
+        let cookie = response.headers()[header::SET_COOKIE]
+            .to_str()
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap();
+        let response = client
+            .get(mirror)
+            .header(header::COOKIE, cookie)
+            .send()
+            .await
+            .unwrap();
+        let status: serde_json::Value = response.json().await.unwrap();
+        assert_eq!(status["phase"], "waiting");
+        assert!(status["name"].as_str().unwrap().starts_with("MirroLeap-"));
+        assert!((1000..10000).contains(&status["pin"].as_u64().unwrap()));
+        exchange.stop();
+        assert!(!exchange.wait_for_phone().await);
+    }
+
     #[tokio::test]
     async fn paired_exchange_transfers_bytes_in_both_directions() {
         let temp = tempfile::tempdir().unwrap();
@@ -403,6 +534,7 @@ mod tests {
             "127.0.0.1".parse().unwrap(),
             temp.path(),
             received_dir.clone(),
+            false,
         )
         .await
         .unwrap();

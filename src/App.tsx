@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import Sidebar from "./components/Sidebar";
@@ -15,6 +15,7 @@ import Header from "./components/Header";
 import SessionBehavior from "./components/SessionBehavior";
 import Footer from "./components/Footer";
 import CompactDashboard from "./components/CompactDashboard";
+import AndroidQrDialog from "./components/AndroidQrDialog";
 import ErrorBoundary from "./components/ErrorBoundary";
 import OnboardingModal from "./components/OnboardingModal";
 import ThemedModal from "./components/ThemedModal";
@@ -118,6 +119,9 @@ function App() {
     checking: checkingUpdate, rememberUpdate, dismissStartupPrompt} =
     useStartupUpdateCheck(appVersionReady);
   const [updateDialogOpen, setUpdateDialogOpen] = useState(false);
+  const [androidQrOpen, setAndroidQrOpen] = useState(false);
+  const [qrMirrorDevice, setQrMirrorDevice] = useState('');
+  const openAndroidQr = scrcpyStatus.found ? () => setAndroidQrOpen(true) : undefined;
   const openUpdateCenter = () => {
     dismissStartupPrompt();
     setUpdateDialogOpen(true);
@@ -301,18 +305,37 @@ function App() {
     if (error) showAlert(locale.startsWith('zh') ? '投屏启动失败' : 'Could not start mirroring', error, 'error');
   };
 
-  const handleStartMirror = async () => {
-    if (!activeDevice) {
+  const handleStartMirror = async (serial: string) => {
+    if (!serial) {
       showAlert(t('alerts.noDeviceSelectedTitle'), t('alerts.noDeviceSelectedMessage'), 'warning');
       return;
     }
     // The advanced settings may previously have selected camera/desktop mode.
     // The everyday home button ALWAYS starts screen mirroring explicitly.
-    const mirrorConfig = { ...config, device: activeDevice, sessionMode: 'mirror' };
+    const mirrorConfig = { ...config, device: serial, sessionMode: 'mirror' };
     setConfig(mirrorConfig);
     const error = await runScrcpy(mirrorConfig);
     if (error) showAlert(locale.startsWith('zh') ? '投屏启动失败' : 'Could not start mirroring', error, 'error');
   };
+
+  const handleQrConnected = (serial: string) => {
+    setAndroidQrOpen(false);
+    setView('home');
+    setActiveDevice(serial);
+    setQrMirrorDevice(serial);
+    void refreshDevices(config.scrcpyPath, true);
+  };
+
+  const launchPairedMirror = useEffectEvent((serial: string) => {
+    setQrMirrorDevice('');
+    if (!runningDevices.includes(serial)) void handleStartMirror(serial);
+  });
+  useEffect(() => {
+    // Selection applies the paired phone's saved preferences before launching.
+    if (qrMirrorDevice && activeDevice === qrMirrorDevice && config.device === qrMirrorDevice) {
+      launchPairedMirror(qrMirrorDevice);
+    }
+  }, [qrMirrorDevice, activeDevice, config.device]);
 
   const handleStop = async () => {
     if (!activeDevice) return;
@@ -516,9 +539,10 @@ function App() {
               onConfigChange={setConfig}
               onResolutionChange={handleResolutionChange}
               isSwitchingResolution={isSwitchingResolution}
-              onStart={handleStartMirror}
+              onStart={() => void handleStartMirror(activeDevice)}
               onStop={handleStop}
               onOpenSettings={openSettings}
+              onOpenAndroidQr={openAndroidQr}
               coreReady={scrcpyStatus.found}
               onDownloadCore={downloadScrcpy}
               isDownloading={isDownloading}
@@ -586,6 +610,7 @@ function App() {
                       onRefresh={handleRefresh} onKillAdb={handleKillAdb}
                       selectedDevice={activeDevice} onSelectDevice={setActiveDevice}
                       onPair={pairDevice} onConnect={connectDevice} onUsbToWireless={enableWirelessFromUsb}
+                      onOpenAndroidQr={openAndroidQr}
                       onDiagnose={diagnoseConnection} isRefreshing={isRefreshing}
                       onFilePush={handleFileBrowse} historyDevices={historyDevices}
                       onInstallApk={handleApkBrowse}
@@ -645,6 +670,9 @@ function App() {
           downloadProgress={downloadProgress}
           onComplete={completeOnboarding}
         />
+
+        {androidQrOpen && <AndroidQrDialog locale={locale} customPath={config.scrcpyPath}
+          onClose={() => setAndroidQrOpen(false)} onConnected={handleQrConnected}/>}
 
         {showStartupPrompt && startupRelease && !updateDialogOpen && !isOnboardingOpen &&
           <StartupUpdateNotice release={startupRelease} installKind={startupInstallKind}

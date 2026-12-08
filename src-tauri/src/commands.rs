@@ -15,7 +15,7 @@ use crate::video_decoder::{self, DecoderDecision, VideoDecoderSupport};
 
 const AUDIO_FALLBACK_CHAIN: &[&str] = &["aac", "flac", "raw"];
 
-fn require_main_window(window: &Window) -> Result<(), String> {
+pub(crate) fn require_main_window(window: &Window) -> Result<(), String> {
     if window.label() != "main" {
         return Err("This device operation is only available from the main MirroLeap window.".into());
     }
@@ -114,7 +114,7 @@ pub fn open_official_project_link(
         .map_err(|error| format!("Cannot open the official project in your browser: {error}"))
 }
 
-fn get_binary_path(binary_name: &str, custom_folder: Option<String>) -> String {
+pub(crate) fn get_binary_path(binary_name: &str, custom_folder: Option<String>) -> String {
     let exe_ext = std::env::consts::EXE_EXTENSION;
     let binary_filename = if exe_ext.is_empty() {
         binary_name.to_string()
@@ -407,7 +407,7 @@ pub async fn get_mdns_devices(custom_path: Option<String>) -> serde_json::Value 
 /// ADB uses either two columns (service FQDN, IP:port) or three
 /// (instance, service type, IP:port), depending on platform-tools version.
 /// Normalize both without mistaking the pairing port for the connect port.
-fn parse_mdns_service_line(line: &str) -> Option<(String, &'static str, String)> {
+pub(crate) fn parse_mdns_service_line(line: &str) -> Option<(String, &'static str, String)> {
     let fields: Vec<&str> = line.split_whitespace().collect();
     if fields.len() < 2 { return None; }
     let address = *fields.last()?;
@@ -443,7 +443,7 @@ fn mdns_connect_candidates(output: &str, requested: &str) -> Vec<String> {
     candidates
 }
 
-async fn attempt_adb_connect(adb_path: &str, address: &str) -> Result<(bool, String), String> {
+pub(crate) async fn attempt_adb_connect(adb_path: &str, address: &str) -> Result<(bool, String), String> {
     let mut command = create_command(adb_path);
     command.arg("connect").arg(address).kill_on_drop(true);
     let output = timeout(Duration::from_secs(10), command.output())
@@ -562,7 +562,7 @@ fn parse_wifi_ip(output: &str) -> Option<String> {
     })
 }
 
-async fn adb_output(adb_path: &str, args: &[&str]) -> Result<(bool, String), String> {
+pub(crate) async fn adb_output(adb_path: &str, args: &[&str]) -> Result<(bool, String), String> {
     let mut command = create_command(adb_path);
     command.args(args).kill_on_drop(true);
     let output = timeout(Duration::from_secs(10), command.output())
@@ -680,7 +680,7 @@ mod usb_wireless_tests {
 }
 
 /// Only probe the explicitly requested IPv4 endpoint; never scan the LAN.
-fn parse_diagnostic_endpoint(raw: &str) -> Option<std::net::SocketAddrV4> {
+pub(crate) fn parse_diagnostic_endpoint(raw: &str) -> Option<std::net::SocketAddrV4> {
     let trimmed = raw.trim();
     if trimmed.is_empty() { return None; }
     let (host, port) = match trimmed.rsplit_once(':') {

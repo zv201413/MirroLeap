@@ -1,5 +1,5 @@
 import React from 'react';
-import { Smartphone, RefreshCw, Usb, Wifi, UploadCloud, Zap, X } from 'lucide-react';
+import { Smartphone, RefreshCw, Usb, Wifi, UploadCloud, Zap, X, QrCode } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { MdnsDevice, PendingAdbDevice, WirelessDiagnosis, isMdnsDeviceConnected } from '../hooks/useScrcpy';
 import WirelessConnectionStatus from './WirelessConnectionStatus';
@@ -39,6 +39,7 @@ export interface SidebarProps {
     selectedDevice: string;
     onSelectDevice: (d: string) => void;
     onPair: (ip: string, code: string) => Promise<any>;
+    onOpenAndroidQr?: () => void;
     onConnect: (ip: string) => Promise<any>;
     onUsbToWireless: (serial: string) => Promise<any>;
     onDiagnose: (ip: string) => Promise<WirelessDiagnosis>;
@@ -62,6 +63,7 @@ export default function Sidebar({
     selectedDevice,
     onSelectDevice,
     onPair,
+    onOpenAndroidQr,
     onConnect,
     onUsbToWireless,
     onDiagnose,
@@ -432,6 +434,12 @@ export default function Sidebar({
 
                     {activeTab === 'wireless' && (
                         <div className="space-y-5 pt-2">
+                            {onOpenAndroidQr && <button type="button"
+                                className="ml-secondary-action w-full flex items-center justify-center gap-2"
+                                onClick={onOpenAndroidQr}>
+                                <QrCode size={16} aria-hidden="true" />
+                                {locale.startsWith('zh') ? 'Android 扫码投屏' : 'Scan to mirror Android'}
+                            </button>}
                             <div className="space-y-1">
                                 <h3 className="text-xs font-bold text-primary flex items-center gap-2">
                                     <Wifi size={14}/>{t('sidebar.wirelessCenter.title')}

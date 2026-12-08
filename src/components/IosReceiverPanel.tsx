@@ -1,11 +1,12 @@
 import {useEffect,useState,type FormEvent,type MouseEvent} from 'react';
 import {invoke} from '@tauri-apps/api/core';
-import {Airplay,ArrowLeftRight,CheckCircle2,ChevronDown,ChevronUp,Download,Expand,ExternalLink,
+import {Airplay,ArrowLeftRight,CheckCircle2,ChevronDown,ChevronUp,Download,Expand,ExternalLink,QrCode,
     Info,LoaderCircle,MonitorPlay,Pencil,ShieldCheck,Square,Usb} from 'lucide-react';
 
 export type IosAirplayStatus = {
     supported:boolean;
     fileTransferSupported?:boolean;
+    qrMirroringSupported?:boolean;
     installed:boolean;
     running:boolean;
     installing:boolean;
@@ -239,10 +240,17 @@ export default function IosReceiverPanel({locale}:Props) {
     </button>;
 
     if (status?.fileTransferSupported && !status.supported) {
-        return <section className="ml-card p-3 sm:p-4 mb-3" aria-label={copy('iPhone / iPad 无线文件','iPhone / iPad wireless files')}>
+        const label=status.qrMirroringSupported ? 'iPhone / iPad' : copy('iPhone / iPad 无线文件','iPhone / iPad wireless files');
+        return <section className="ml-card p-3 sm:p-4 mb-3" aria-label={label}>
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <h3 className="text-sm font-bold">{copy('iPhone / iPad 无线文件','iPhone / iPad wireless files')}</h3>
-                {fileTransferButton}
+                <h3 className="text-sm font-bold">{label}</h3>
+                <div className="flex flex-wrap gap-2">
+                    {status.qrMirroringSupported && <button type="button" className="ml-primary-action !w-auto px-3 !min-h-10 inline-flex items-center gap-2"
+                        onClick={()=>void invoke('ios_files_open',{mirroring:true}).catch(error=>setError(String(error)))}>
+                        <QrCode size={16} aria-hidden="true"/>{copy('扫码投屏','Scan to mirror')}
+                    </button>}
+                    {fileTransferButton}
+                </div>
             </div>
             {error && <p className="mt-2 text-sm" role="alert">{error}</p>}
         </section>;

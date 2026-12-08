@@ -2358,7 +2358,7 @@ pub async fn control(app: &AppHandle, caller: &tauri::Window, action: &str) -> R
         if !airplay || !is_quick_open(&device) {
             return Err("请从 iOS 投屏的快捷操作打开文件传输".into());
         }
-        crate::ios_files::open_panel(app)?;
+        crate::ios_files::open_panel(app, false)?;
         return Ok(true);
     }
     let pid=mirror_pid(app,&device).ok_or("投屏会话已结束")?;

@@ -706,7 +706,7 @@ export function useScrcpy() {
                     setLogs(prev => [...prev.slice(-100), t('logs.discoveryActive', { count: newDevices.length })]);
                 }
 
-                if (newDevices.length > 0 && !activeDevice) {
+                if (newDevices.length > 0 && !selectedDeviceRef.current) {
                     setActiveDevice(newDevices[0]);
                 }
             } else if (!silent) {

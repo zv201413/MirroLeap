@@ -1,4 +1,6 @@
 mod commands;
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+mod android_qr;
 mod transfer_progress;
 // Experimental decoded-frame IPC parser; not enabled in production mirroring.
 #[allow(dead_code)]
@@ -25,6 +27,8 @@ mod ios_file_exchange;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 mod ios_files;
 mod ios_usb;
+#[cfg(target_os = "linux")]
+mod ios_uxplay;
 #[cfg(target_os = "windows")]
 mod ios_bluetooth;
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
@@ -153,7 +157,10 @@ pub fn run() {
             });
             app.manage(ios_airplay::IosAirplayState::default());
             #[cfg(any(target_os = "windows", target_os = "linux"))]
-            app.manage(ios_files::PanelState::default());
+            {
+                app.manage(ios_files::PanelState::default());
+                app.manage(android_qr::AndroidQrState::default());
+            }
             #[cfg(target_os = "windows")]
             ios_usb::start(app.handle());
 
@@ -184,6 +191,7 @@ pub fn run() {
                 matches!(event,tauri::WindowEvent::CloseRequested{..}) {
                 #[cfg(target_os = "windows")]
                 ios_airplay::shutdown(window.app_handle());
+                android_qr::shutdown(window.app_handle());
                 ios_files::stop(window.app_handle());
                 if let Some(panel) = window.app_handle().get_webview_window(ios_files::WINDOW) {
                     let _ = panel.close();
@@ -237,6 +245,12 @@ pub fn run() {
             commands::diagnose_adb_connection,
             commands::get_mdns_devices,
             commands::adb_pair,
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            android_qr::adb_qr_start,
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            android_qr::adb_qr_status,
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            android_qr::adb_qr_stop,
             commands::adb_shell,
             commands::push_file,
             commands::install_apk,
@@ -289,6 +303,7 @@ pub fn run() {
             if matches!(event,tauri::RunEvent::Exit){
                 #[cfg(target_os = "windows")]
                 ios_airplay::shutdown(app);
+                android_qr::shutdown(app);
                 ios_files::stop(app);
             }
             #[cfg(not(any(target_os = "windows", target_os = "linux")))]

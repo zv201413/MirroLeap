@@ -1,5 +1,5 @@
 import {
-    ArrowRight, Check, CircleHelp, Download, MonitorPlay, RefreshCw,
+    ArrowRight, Check, CircleHelp, Download, MonitorPlay, QrCode, RefreshCw,
     Settings2, ShieldCheck, Smartphone, Volume2, VolumeX, Wifi, Youtube, Send,
 } from 'lucide-react';
 import type { PendingAdbDevice, ScrcpyConfig } from '../hooks/useScrcpy';
@@ -31,6 +31,7 @@ type Props = {
     onStart: () => void;
     onStop: () => void;
     onOpenSettings: (tab?: 'devices' | 'mirror' | 'behavior' | 'appearance' | 'tools') => void;
+    onOpenAndroidQr?: () => void;
     coreReady: boolean;
     onDownloadCore: () => void;
     isDownloading: boolean;
@@ -50,7 +51,7 @@ export default function CompactDashboard({
     devices, pendingDevices, deviceModels, deviceFriendlyNames,
     runningDevices, activeDevice, onSelectDevice, onRefresh, isRefreshing,
     config, onConfigChange, onResolutionChange, isSwitchingResolution,
-    onStart, onStop, onOpenSettings, coreReady, onDownloadCore,
+    onStart, onStop, onOpenSettings, onOpenAndroidQr, coreReady, onDownloadCore,
     isDownloading, downloadProgress,
 }: Props) {
     const zh = locale.startsWith('zh');
@@ -161,7 +162,9 @@ export default function CompactDashboard({
                                     <Smartphone size={30} strokeWidth={1.4} aria-hidden="true" />
                                     <strong className="mt-3 text-sm">{copy('还没有连接手机', 'No phone connected')}</strong>
                                     <p className="ml-muted text-xs text-center mt-1 leading-5">
-                                        {copy('使用 USB 数据线，或在设置中配置无线连接。', 'Connect by USB or configure Wi-Fi in settings.')}
+                                        {onOpenAndroidQr
+                                            ? copy('用 Android 无线调试扫码，或插入 USB 数据线。', 'Scan from Android Wireless debugging or connect by USB.')
+                                            : copy('使用 USB 数据线，或在设置中配置无线连接。', 'Connect by USB or configure Wi-Fi in settings.')}
                                     </p>
                                 </div>
                             ) : devices.map((serial) => {
@@ -191,6 +194,10 @@ export default function CompactDashboard({
                                 </p>
                             )}
                         </div>
+                        {onOpenAndroidQr && <button type="button" className="ml-primary-action mt-3 flex items-center justify-center gap-2"
+                            onClick={onOpenAndroidQr}>
+                            <QrCode size={17} aria-hidden="true" /> {copy('Android 扫码投屏', 'Scan to mirror Android')}
+                        </button>}
                         <button className="ml-secondary-action mt-3 w-full flex items-center justify-center gap-2"
                             type="button" onClick={() => onOpenSettings('devices')}>
                             <Wifi size={15} /> {copy('无线连接 / 配对设备', 'Wi-Fi connection / Pair device')}

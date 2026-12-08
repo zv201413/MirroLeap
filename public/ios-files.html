@@ -12,9 +12,13 @@
   button, select, input { font: inherit; }
   button, select, input { padding: .5rem .7rem; border-radius: .45rem; border: 1px solid GrayText; }
   button:enabled { cursor: pointer; }
+  #address { appearance: none; background-color: Canvas; color: CanvasText; padding-inline-end: 1.85rem;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position: right 13px center, right 8px center; background-size: 5px 5px; background-repeat: no-repeat; }
+  #address option { background-color: Canvas; color: CanvasText; }
   .controls { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
   #start { background: #2359bb; color: white; border-color: #2359bb; }
-  #pairing img { width: 138px; max-width: 100%; image-rendering: pixelated; }
+  #pairing img { width: 162px; max-width: 100%; image-rendering: pixelated; }
   #qr { display: flex; align-items: flex-start; gap: .8rem; flex-wrap: wrap; }
   #qr input { flex: 1; min-width: 10rem; max-width: 100%; }
   #drop-zone { padding: .9rem; border: 1px dashed GrayText; border-radius: .5rem; }
@@ -39,6 +43,11 @@
       <img id="code" alt="配对二维码">
       <input id="url" aria-label="配对链接" readonly>
     </div>
+  </section>
+  <section id="mirror" hidden>
+    <h2 id="mirror-title">屏幕镜像</h2>
+    <p id="mirror-status" role="status"></p>
+    <p id="mirror-pin" hidden></p>
   </section>
   <section id="exchange" hidden>
     <h2 id="send-title">发送到 iPhone / iPad</h2>
@@ -68,21 +77,48 @@
     ['receive-hint', '在手机上选取文件。收到后，从下面拖到文件管理器。', 'Choose files on your phone, then drag them from below into your file manager.'],
   ]) el(id).textContent = t(chinese, english);
   el('code').alt = t('配对二维码', 'Pairing QR code');
+  el('mirror-title').textContent = t('屏幕镜像', 'Screen Mirroring');
   el('url').setAttribute('aria-label', t('配对链接', 'Pairing link'));
 
   let active = false;
+  let starting = false;
+  let mirroring = Boolean(window.__MIRROLEAP_IOS_MIRROR__);
+  let sessionMirroring = false;
   let lastFiles = '';
   let dragCandidate = null;
   let nativeDrag = false;
   const status = el('status');
   const address = el('address');
 
+  function updateMode() {
+    el('title').textContent = (active ? sessionMirroring : mirroring) ? t('iPhone / iPad 扫码投屏', 'Scan to mirror iPhone / iPad') :
+      t('iPhone / iPad 文件传输', 'iPhone / iPad file transfer');
+    el('start').textContent = mirroring ? t('显示投屏二维码', 'Show mirroring QR code') : t('开始', 'Start');
+  }
+
   async function loadAddresses() {
     el('start').disabled = true;
     const addresses = await invoke('ios_files_addresses');
+    const selected = address.value;
     address.replaceChildren(...addresses.map(ip => new Option(ip, ip)));
+    if (addresses.includes(selected)) address.value = selected;
     el('start').disabled = !addresses.length;
     status.textContent = addresses.length ? '' : t('找不到可用的局域网 IPv4 地址。', 'No local IPv4 address is available.');
+  }
+
+  function renderMirror(mirror) {
+    el('mirror').hidden = !mirror;
+    if (!mirror) return;
+    const messages = {
+      waiting: t('等待手机扫码。', 'Waiting for the phone to scan.'),
+      starting: t('正在启动 AirPlay 接收器…', 'Starting the AirPlay receiver…'),
+      ready: t('在手机的「控制中心 → 屏幕镜像」选择 ', 'On your phone, go to Control Center → Screen Mirroring and select ') + mirror.name,
+      failed: t('AirPlay 接收器启动失败。', 'The AirPlay receiver could not start.') + (mirror.error ? ' ' + mirror.error : ''),
+    };
+    const message = messages[mirror.phase] || '';
+    if (el('mirror-status').textContent !== message) el('mirror-status').textContent = message;
+    el('mirror-pin').hidden = mirror.phase !== 'ready';
+    el('mirror-pin').textContent = mirror.phase === 'ready' ? t('AirPlay 验证码 ', 'AirPlay code ') + mirror.pin : '';
   }
 
   function renderFiles(files) {
@@ -119,6 +155,7 @@
         if (snapshot && active) {
           el('pairing-status').textContent = snapshot.paired ? t('手机已配对', 'Phone paired') :
             t('用 iPhone 或 iPad 相机扫码，在 Safari 打开。', 'Scan with your iPhone or iPad camera and open in Safari.');
+          renderMirror(snapshot.mirror);
           renderFiles(snapshot.files);
         }
       } catch (error) {
@@ -128,13 +165,17 @@
     setTimeout(refresh, 750);
   }
 
-  el('start').addEventListener('click', async () => {
+  async function startSession() {
+    if (active || starting || !address.value) return;
+    starting = true;
+    sessionMirroring = mirroring;
     el('start').disabled = true;
+    address.disabled = true;
     status.textContent = '';
     try {
-      const pairing = await invoke('ios_files_start', {address: address.value});
+      const pairing = await invoke('ios_files_start', {address: address.value, mirroring: sessionMirroring});
       active = true;
-      address.disabled = true;
+      updateMode();
       el('start').hidden = true;
       el('stop').hidden = false;
       el('code').src = pairing.qrPng;
@@ -145,19 +186,32 @@
     } catch (error) {
       status.textContent = String(error);
     } finally {
+      starting = false;
+      address.disabled = active;
       el('start').disabled = !address.value;
     }
-  });
+  }
+  el('start').addEventListener('click', startSession);
+  window.setIosMirroring = next => {
+    mirroring = next;
+    updateMode();
+    if (mirroring && (active || starting) && !sessionMirroring) {
+      status.textContent = t('断开当前文件会话后，即可创建投屏二维码。', 'Disconnect the current file session to start a mirroring session.');
+    }
+    if (mirroring && !active) void startSession();
+  };
 
   el('stop').addEventListener('click', async () => {
     try {
       await invoke('ios_files_stop');
       active = false;
+      updateMode();
       el('start').hidden = false;
       el('stop').hidden = true;
       address.disabled = false;
       el('pairing').hidden = true;
       el('exchange').hidden = true;
+      renderMirror(null);
       el('code').removeAttribute('src');
       el('url').value = '';
       renderFiles([]);
@@ -203,7 +257,9 @@
     status.textContent = payload.staging ? t('正在准备文件…', 'Preparing files…') :
       payload.failed.length ? t('无法准备：', 'Could not prepare: ') + payload.failed.join(', ') : '';
   });
-  void loadAddresses().catch(error => { status.textContent = String(error); });
+  updateMode();
+  void loadAddresses().then(() => { if (mirroring) return startSession(); })
+    .catch(error => { status.textContent = String(error); });
   void refresh();
 </script>
 </html>

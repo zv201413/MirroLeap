@@ -21,6 +21,12 @@
 <main>
   <h1 id="title">MirroLeap 文件传输</h1>
   <p id="connection" role="status"></p>
+  <section id="mirror" hidden>
+    <h2 id="mirror-title">屏幕镜像</h2>
+    <p id="mirror-status" role="status"></p>
+    <strong id="mirror-receiver"></strong>
+    <p id="mirror-pin" hidden></p>
+  </section>
   <div id="transfer" hidden>
     <div id="drop-zone">
       <input type="file" id="picker" multiple hidden>
@@ -40,6 +46,7 @@
   el('title').textContent = t('MirroLeap 文件传输', 'MirroLeap file transfer');
   el('choose').textContent = t('选择文件或照片', 'Choose files or photos');
   el('incoming-title').textContent = t('电脑发来的文件', 'Files from computer');
+  el('mirror-title').textContent = t('屏幕镜像', 'Screen Mirroring');
   el('empty').textContent = t('等待电脑拖入文件。', 'Waiting for files from the computer.');
   const connection = el('connection');
   const transfer = el('transfer');
@@ -48,6 +55,23 @@
   let pairingToken = location.hash.slice(1);
   let uploading = false;
   let lastFiles = '';
+
+  function renderMirror(mirror) {
+    el('mirror').hidden = !mirror;
+    if (!mirror) return;
+    el('title').textContent = t('MirroLeap 扫码投屏', 'MirroLeap screen mirroring');
+    const messages = {
+      waiting: t('正在等待电脑准备…', 'Waiting for the computer…'),
+      starting: t('电脑正在启动接收器…', 'The computer is starting the receiver…'),
+      ready: t('打开「控制中心 → 屏幕镜像」，选择下面的接收器。', 'Open Control Center → Screen Mirroring and choose the receiver below.'),
+      failed: t('电脑未能启动接收器，请查看 MirroLeap 窗口。', 'The receiver could not start. Check the MirroLeap window on your computer.'),
+    };
+    const message = messages[mirror.phase] || '';
+    if (el('mirror-status').textContent !== message) el('mirror-status').textContent = message;
+    el('mirror-receiver').textContent = mirror.phase === 'ready' ? mirror.name : '';
+    el('mirror-pin').hidden = mirror.phase !== 'ready';
+    el('mirror-pin').textContent = mirror.phase === 'ready' ? t('AirPlay 验证码 ', 'AirPlay code ') + mirror.pin : '';
+  }
 
   async function refresh() {
     try {
@@ -59,11 +83,15 @@
         pairingToken = '';
         history.replaceState(null, '', location.pathname);
       }
-      const response = await fetch('./api/files', {cache: 'no-store'});
+      const [response, mirroring] = await Promise.all([
+        fetch('./api/files', {cache: 'no-store'}),
+        fetch('./api/mirror', {cache: 'no-store'}),
+      ]);
       if (!response.ok) throw new Error();
       const files = await response.json();
       connection.textContent = t('已连接到电脑', 'Connected to computer');
       transfer.hidden = false;
+      renderMirror(mirroring.ok ? await mirroring.json() : null);
       if (lastFiles === JSON.stringify(files)) return;
       lastFiles = JSON.stringify(files);
       el('empty').hidden = files.length > 0;
@@ -80,6 +108,7 @@
       }));
     } catch {
       transfer.hidden = true;
+      el('mirror').hidden = true;
       connection.textContent = t('连接已断开。请用电脑端当前的二维码重新打开。',
         'Disconnected. Open the current QR code from the computer.');
     } finally {

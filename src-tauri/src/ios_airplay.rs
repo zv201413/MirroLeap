@@ -68,6 +68,7 @@ impl Drop for IosAirplayState {
 pub struct IosAirplayStatus {
     pub supported: bool,
     pub file_transfer_supported: bool,
+    pub qr_mirroring_supported: bool,
     pub installed: bool,
     /// This is the RECEIVER PROCESS state, not proof of a connected iPhone.
     pub running: bool,
@@ -607,6 +608,7 @@ fn status_for(app: &AppHandle, state: &IosAirplayState) -> Result<IosAirplayStat
         Ok(IosAirplayStatus {
             supported: true,
             file_transfer_supported: true,
+            qr_mirroring_supported: false,
             installed: installed(&root),
             running: is_running,
             installing: state.install_gate.try_lock().is_err(),
@@ -640,6 +642,7 @@ fn status_for(app: &AppHandle, state: &IosAirplayState) -> Result<IosAirplayStat
         Ok(IosAirplayStatus {
             supported: false, installed: false, running: false, installing: false,
             file_transfer_supported: cfg!(target_os = "linux"),
+            qr_mirroring_supported: cfg!(target_os = "linux"),
             receiver_name: ENGINE_NAME.to_string(),
             next_receiver_name:None,
             receiver_ip:None,receiver_ready:false,

@@ -8,6 +8,7 @@
 
 /* ── Base variables (dark defaults) ─────────────────── */
 :root {
+  color-scheme: dark;
   --primary: #8b5cf6;
   --text-on-primary: #ffffff;
   --bg-base: #010101;
@@ -413,6 +414,15 @@ body {
   border-radius: 12px; background: var(--bg-elevated);
   font-weight: 600; font-size: 12px; min-height: 40px;
 }
+.ml-qr-dialog {
+  inset: 0; margin: auto; padding: 20px;
+  width: min(420px, calc(100% - 32px)); max-height: calc(100% - 32px);
+  overflow-y: auto; background: var(--bg-surface); color: var(--text-base);
+  border: 1px solid var(--border-base); border-radius: 19px;
+  box-shadow: 0 20px 64px rgb(0 0 0 / 40%);
+}
+.ml-qr-dialog::backdrop { background: rgb(0 0 0 / 62%); }
+.ml-qr-dialog button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .ml-hero {
   padding: 12px; background: var(--bg-elevated);
   border: 1px solid var(--border-base); border-radius: 14px;
@@ -425,12 +435,20 @@ body {
   display: block; font-size: 12px; font-weight: 650; margin-bottom: 8px;
 }
 .ml-select {
-  display: block; width: 100%; min-height: 41px; padding: 0 12px;
+  appearance: none;
+  display: block; width: 100%; min-height: 41px; padding: 0 32px 0 12px;
   border: 1px solid var(--border-base); border-radius: 11px;
-  color: var(--text-base); background: var(--bg-elevated);
+  color: var(--text-base); background-color: var(--bg-elevated);
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 16px center, right 11px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
   cursor: pointer; font-size: 13px;
 }
-.ml-select:disabled { opacity: .5; cursor: wait; }
+.ml-select option { background-color: var(--bg-elevated); color: var(--text-base); }
+.ml-select:disabled { color: var(--text-muted); opacity: 1; cursor: not-allowed; }
+.ml-scale-select { width: auto; min-height: 26px; border-color: transparent; font-weight: 700; }
 .ml-toggle-card {
   display: flex; gap: 9px; align-items: center; width: 100%; min-height: 48px;
   border-radius: 12px; border: 1px solid var(--border-base);
@@ -488,7 +506,7 @@ body {
 .ml-settings-tab:hover { border-color: var(--border-base); color: var(--text-base); }
 .ml-settings-tab.ml-tab-active { background: var(--primary); color: var(--text-on-primary); }
 .ml-settings-body { scrollbar-gutter: stable; }
-.ml-home button:focus-visible, .ml-settings button:focus-visible, .ml-home select:focus-visible {
+.ml-home button:focus-visible, .ml-settings button:focus-visible, .ml-select:focus-visible {
   outline: 2px solid var(--primary); outline-offset: 2px;
 }
 @media (max-width: 740px) {
