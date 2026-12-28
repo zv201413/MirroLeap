@@ -5,6 +5,10 @@ use tokio::{
     time::{sleep, timeout},
 };
 
+// Drop stale decoded frames if rendering stalls. Keep this AFTER the H.264
+// decoder: dropping compressed reference frames would corrupt later frames.
+const VIDEO_CONVERTER: &str = "queue max-size-buffers=2 max-size-bytes=0 max-size-time=0 leaky=downstream ! videoconvert";
+
 fn command() -> Command {
     let mut command = Command::new("uxplay");
     command
@@ -30,7 +34,22 @@ pub(crate) async fn receive_after_scan(exchange: Arc<Exchange>) {
     };
     exchange.set_mirror_phase(MirrorPhase::Starting, None);
     let mut child = match command()
-        .args(["-n", &mirror.name, "-nh", "-m", "-avdec"])
+        .args([
+            "-n",
+            &mirror.name,
+            "-nh",
+            "-m",
+            // Interactive mirroring should display frames as they arrive rather
+            // than wait on the client's audio/video timestamps.
+            "-vsync",
+            "no",
+            // Software decoding remains compatible with machines without a
+            // working hardware decoder. Limit frame-thread buffering and load.
+            "-vd",
+            "avdec_h264 max-threads=2",
+            "-vc",
+            VIDEO_CONVERTER,
+        ])
         .spawn()
     {
         Ok(child) => child,
