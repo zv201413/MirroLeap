@@ -25,7 +25,6 @@
     <h2 id="mirror-title">屏幕镜像</h2>
     <p id="mirror-status" role="status"></p>
     <strong id="mirror-receiver"></strong>
-    <p id="mirror-pin" hidden></p>
   </section>
   <div id="transfer" hidden>
     <div id="drop-zone">
@@ -69,8 +68,6 @@
     const message = messages[mirror.phase] || '';
     if (el('mirror-status').textContent !== message) el('mirror-status').textContent = message;
     el('mirror-receiver').textContent = mirror.phase === 'ready' ? mirror.name : '';
-    el('mirror-pin').hidden = mirror.phase !== 'ready';
-    el('mirror-pin').textContent = mirror.phase === 'ready' ? t('AirPlay 验证码 ', 'AirPlay code ') + mirror.pin : '';
   }
 
   async function refresh() {

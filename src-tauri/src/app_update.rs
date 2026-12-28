@@ -494,6 +494,9 @@ pub async fn download_official_release_asset(
     window: Window, app_handle: AppHandle, version: String, kind: String,
 ) -> Result<String, String> {
     if window.label() != "main" { return Err("main_window_only".into()); }
+    if crate::commands::app_install_kind()? == "community" {
+        return Err("This Linux community build must be rebuilt from source; official Windows downloads do not apply".into());
+    }
     if !release_download_kind(&kind) || stable_version(&version).is_none() ||
         version.starts_with('v') { return Err("Untrusted release download request".into()); }
     let _busy = ManualDownloadGuard::acquire()?;

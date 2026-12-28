@@ -114,6 +114,24 @@ describe('One-button MirroLeap official signed updater',()=>{
     expect(screen.getByText(/No eligible NSIS installation/)).toBeInTheDocument();
     expect(invokeMock).not.toHaveBeenCalledWith('install_signed_update',expect.anything());
   });
+  it('shows upstream notes for Linux community builds without offering Windows downloads',async()=>{
+    invokeMock.mockImplementation(async(action:string)=>action==='get_app_install_kind'?'community':release);
+    render(<AppUpdateChecker version="5.0.5"/>);
+    fireEvent.click(screen.getByRole('button',{name:'Check for MirroLeap software updates'}));
+    expect(await screen.findByText(/local Linux community build/)).toBeInTheDocument();
+    expect(screen.getByRole('link',{name:'View this release'})).toHaveAttribute('href',release.releaseUrl);
+    expect(screen.queryByRole('link',{name:'Portable ZIP'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button',{name:'Download, verify and install MirroLeap update'})).not.toBeInTheDocument();
+  });
+  it('explains the local Linux update path even if a manual network check fails',async()=>{
+    render(<AppUpdateChecker version="5.4.2" initialInstallKind="community"/>);
+    expect(screen.getByText(/local Linux community build/)).toBeInTheDocument();
+    expect(invokeMock).not.toHaveBeenCalled();
+    invokeMock.mockRejectedValueOnce('network_error');
+    fireEvent.click(screen.getByRole('button',{name:'Check for MirroLeap software updates'}));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByText(/local Linux community build/)).toBeInTheDocument();
+  });
   it('only installs after explicit click on detected NSIS, passing expected official version to Rust',async()=>{
     invokeMock.mockImplementation(async(action:string)=>action==='get_app_install_kind'?'installed':
       action==='install_signed_update'?undefined:release);

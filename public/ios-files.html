@@ -47,7 +47,6 @@
   <section id="mirror" hidden>
     <h2 id="mirror-title">屏幕镜像</h2>
     <p id="mirror-status" role="status"></p>
-    <p id="mirror-pin" hidden></p>
   </section>
   <section id="exchange" hidden>
     <h2 id="send-title">发送到 iPhone / iPad</h2>
@@ -117,8 +116,6 @@
     };
     const message = messages[mirror.phase] || '';
     if (el('mirror-status').textContent !== message) el('mirror-status').textContent = message;
-    el('mirror-pin').hidden = mirror.phase !== 'ready';
-    el('mirror-pin').textContent = mirror.phase === 'ready' ? t('AirPlay 验证码 ', 'AirPlay code ') + mirror.pin : '';
   }
 
   function renderFiles(files) {

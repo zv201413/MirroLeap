@@ -18,9 +18,11 @@
 
 ### Linux
 
-让手机和电脑加入同一局域网。电脑点「iPhone / iPad → 扫码投屏」，用相机扫码并打开 Safari。然后在手机的「控制中心 → 屏幕镜像」选择页面显示的 MirroLeap 接收器，按提示输入验证码。
+让手机和电脑加入同一局域网。电脑点「iPhone / iPad → 扫码投屏」，用相机扫码并打开 Safari。然后在手机的「控制中心 → 屏幕镜像」选择页面显示的 MirroLeap 接收器。接收器不再强制要求验证码。iOS 不允许 Safari 网页自动启动全屏镜像，选择接收器仍需在手机上完成。
 
 Ubuntu 使用系统的 `uxplay`、`avahi-daemon`、`gstreamer1.0-plugins-bad` 和 `gstreamer1.0-libav`。Linux `.deb` 会向包管理器推荐这些组件。
+
+Linux 本地改造版不在启动时提示下载上游 Windows 更新包。手动检查更新仅用于查看上游版本说明；需要更新时合并源码并重新打包，以保留 Linux 扫码投屏和文件传输。上游 EXE、MSI 和 Windows ZIP 不适用于本安装。
 
 ### Windows
 

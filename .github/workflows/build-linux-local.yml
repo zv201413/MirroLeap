@@ -1,0 +1,54 @@
+name: MirroLeap local Linux build
+
+on:
+  push:
+    branches: [fix/linux-qr-local-updates]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-local-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_BUILD_JOBS: '4'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev patchelf
+      - run: npm ci
+      - name: Check update interface regressions
+        run: npm test -- src/components/__tests__/useStartupUpdateCheck.test.tsx src/components/__tests__/AppUpdateChecker.test.tsx src/components/__tests__/StartupUpdateNotice.test.tsx
+      - name: Check QR authentication and file transfers
+        working-directory: src-tauri
+        run: cargo test --release --locked --lib ios_file_exchange::tests
+      - name: Build the local Linux package
+        run: npm run tauri build -- --ci --no-sign --config src-tauri/tauri.packages.conf.json --bundles deb -- --locked
+      - name: Record package checksums
+        working-directory: src-tauri/target/release/bundle/deb
+        run: sha256sum *.deb > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MirroLeap-Linux-local
+          path: |
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/deb/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14

@@ -51,7 +51,6 @@ pub(crate) enum MirrorPhase {
 #[derive(Clone, Serialize)]
 pub(crate) struct MirrorStatus {
     pub(crate) name: String,
-    pub(crate) pin: u16,
     phase: MirrorPhase,
     error: Option<String>,
 }
@@ -81,11 +80,10 @@ impl Exchange {
         let mut secret = [0; 24];
         getrandom::fill(&mut secret).map_err(|error| io::Error::other(error.to_string()))?;
         let mirror = if mirroring {
-            let mut seed = [0; 5];
+            let mut seed = [0; 3];
             getrandom::fill(&mut seed).map_err(|error| io::Error::other(error.to_string()))?;
             Some(MirrorStatus {
                 name: format!("MirroLeap-{:02X}{:02X}{:02X}", seed[0], seed[1], seed[2]),
-                pin: 1000 + u16::from_be_bytes([seed[3], seed[4]]) % 9000,
                 phase: MirrorPhase::Waiting,
                 error: None,
             })
@@ -521,7 +519,7 @@ mod tests {
         let status: serde_json::Value = response.json().await.unwrap();
         assert_eq!(status["phase"], "waiting");
         assert!(status["name"].as_str().unwrap().starts_with("MirroLeap-"));
-        assert!((1000..10000).contains(&status["pin"].as_u64().unwrap()));
+        assert!(status.get("pin").is_none());
         exchange.stop();
         assert!(!exchange.wait_for_phone().await);
     }

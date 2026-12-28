@@ -30,8 +30,7 @@ pub(crate) async fn receive_after_scan(exchange: Arc<Exchange>) {
     };
     exchange.set_mirror_phase(MirrorPhase::Starting, None);
     let mut child = match command()
-        .args(["-n", &mirror.name, "-nh", "-m", "-avdec", "-pin"])
-        .arg(mirror.pin.to_string())
+        .args(["-n", &mirror.name, "-nh", "-m", "-avdec"])
         .spawn()
     {
         Ok(child) => child,

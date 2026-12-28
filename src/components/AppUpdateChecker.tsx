@@ -10,8 +10,8 @@ interface Props {
   version: string;
   running?: boolean;
   initialInfo?: AppUpdateInfo | null;
-  initialInstallKind?: 'installed' | 'portable' | 'other';
-  onResult?: (info: AppUpdateInfo, kind: 'installed' | 'portable' | 'other') => void;
+  initialInstallKind?: 'installed' | 'portable' | 'other' | 'community';
+  onResult?: (info: AppUpdateInfo, kind: 'installed' | 'portable' | 'other' | 'community') => void;
 }
 
 /**
@@ -31,8 +31,8 @@ export default function AppUpdateChecker({
   const [upgrading, setUpgrading] = useState(false);
   const [upgradeProgress, setUpgradeProgress] = useState<number | null>(null);
   const [upgradeMessage, setUpgradeMessage] = useState<string | null>(null);
-  const [installKind, setInstallKind] = useState<'unknown' | 'portable' | 'installed' | 'other'>(
-    initialInfo ? initialInstallKind : 'unknown');
+  const [installKind, setInstallKind] = useState<'unknown' | 'portable' | 'installed' | 'other' | 'community'>(
+    initialInfo || initialInstallKind === 'community' ? initialInstallKind : 'unknown');
   const [downloadKind,setDownloadKind] = useState<string|null>(null);
   const [downloadProgress,setDownloadProgress] = useState<number|null>(null);
   const [downloadMessage,setDownloadMessage] = useState<string|null>(null);
@@ -77,7 +77,7 @@ export default function AppUpdateChecker({
     lock.current = true;
     setPending(true);
     setInfo(null);
-    setInstallKind('unknown');
+    setInstallKind(current => current === 'community' ? current : 'unknown');
     setError(null);
     try {
       const result = await invoke<AppUpdateInfo>('check_mirroleap_update');
@@ -87,16 +87,14 @@ export default function AppUpdateChecker({
         setError(explainUpdateError('invalid_release', zh));
         return;
       }
-      let kind: 'installed' | 'portable' | 'other' = 'other';
-      if (result.status === 'update_available') {
-        try {
-          const detected = await invoke<string>('get_app_install_kind');
-          if (request !== generation.current) return;
-          kind = detected === 'installed' ? 'installed' :
-            detected === 'portable' ? 'portable' : 'other';
-        } catch {
-          if (request !== generation.current) return;
-        }
+      let kind: 'installed' | 'portable' | 'other' | 'community' = 'other';
+      try {
+        const detected = await invoke<string>('get_app_install_kind');
+        if (request !== generation.current) return;
+        kind = detected === 'community' ? 'community' : detected === 'installed' ? 'installed' :
+          detected === 'portable' ? 'portable' : 'other';
+      } catch {
+        if (request !== generation.current) return;
       }
       setInstallKind(kind);
       setInfo(result);
@@ -111,7 +109,8 @@ export default function AppUpdateChecker({
 
   const officialPage = 'https://github.com/slobys/MirroLeap/releases';
   const releasePage = info && trustedReleaseUrl(info);
-  const downloads = info?.downloads.filter(asset => trustedReleaseDownload(info, asset)) || [];
+  const downloads = installKind === 'community' ? [] :
+    info?.downloads.filter(asset => trustedReleaseDownload(info, asset)) || [];
   const openOfficialLink = (event:MouseEvent<HTMLAnchorElement>,kind:string) => {
     if (!('__TAURI_INTERNALS__' in window)) return;
     event.preventDefault();
@@ -220,7 +219,11 @@ export default function AppUpdateChecker({
           (zh ? '一键安装并重启' : 'Install update and restart')}
       </button>}
     </div>
-    {updateAvailable && installKind !== 'installed' && <p role="note" className="ml-muted text-xs">
+    {installKind === 'community' && <p role="note" className="ml-muted text-xs">
+      {zh ? '当前为 Linux 本地改造版。上游 Windows 下载包不适用于此安装。更新时请保留扫码投屏改造，合并源码后重新打包；无需下载 EXE、MSI 或 Windows ZIP。' :
+        'This is a local Linux community build. Keep the QR mirroring changes and rebuild after merging upstream source updates. Official EXE, MSI and Windows ZIP downloads do not apply to this installation.'}
+    </p>}
+    {updateAvailable && installKind !== 'installed' && installKind !== 'community' && <p role="note" className="ml-muted text-xs">
       {zh
         ? '当前未检测到可一键升级的 NSIS 安装。请使用下方官方 ZIP、EXE 或 MSI 文件手动升级。'
         : 'No eligible NSIS installation was detected. Use the official ZIP, EXE or MSI download links below to upgrade manually.'}

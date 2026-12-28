@@ -33,6 +33,11 @@ pub fn get_app_install_kind(window: Window) -> Result<&'static str, String> {
 }
 
 pub(crate) fn app_install_kind() -> Result<&'static str, String> {
+    // Linux packages include local features that the official Windows
+    // downloads do not contain. Keep their update channel separate.
+    if cfg!(target_os = "linux") {
+        return Ok("community");
+    }
     let exe = std::env::current_exe()
         .map_err(|error| format!("Could not identify application location: {error}"))?;
     let dir = exe.parent().ok_or("Application directory missing")?;

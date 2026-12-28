@@ -2,7 +2,7 @@ import {useEffect, useRef, useState} from 'react';
 import {invoke} from '@tauri-apps/api/core';
 import {trustedReleaseUrl, type AppUpdateInfo} from '../utils/appUpdate';
 
-type InstallKind = 'installed' | 'portable' | 'other';
+type InstallKind = 'installed' | 'portable' | 'other' | 'community';
 
 /**
  * One read-only update check per desktop app launch. Do not mark the check as
@@ -25,10 +25,14 @@ export function useStartupUpdateCheck(enabled: boolean) {
       setChecking(true);
       void (async () => {
         try {
-          const latest = await invoke<AppUpdateInfo>('check_mirroleap_update');
-          if (!active || latest.status !== 'update_available' || !trustedReleaseUrl(latest)) return;
           const kind = await invoke<string>('get_app_install_kind').catch(() => 'other');
           if (!active) return;
+          if (kind === 'community') {
+            setStartupInstallKind('community');
+            return;
+          }
+          const latest = await invoke<AppUpdateInfo>('check_mirroleap_update');
+          if (!active || latest.status !== 'update_available' || !trustedReleaseUrl(latest)) return;
           setStartupInstallKind(kind === 'installed' ? 'installed' :
             kind === 'portable' ? 'portable' : 'other');
           setStartupRelease(latest);

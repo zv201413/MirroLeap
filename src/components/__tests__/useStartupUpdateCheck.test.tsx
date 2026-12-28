@@ -94,12 +94,13 @@ describe('once-per-launch startup update check', () => {
   });
 
   it('does not pop a dialog when GitHub says the app is already current', async () => {
-    invokeMock.mockResolvedValueOnce({...release, status:'up_to_date'});
+    invokeMock.mockImplementation(async (command: string) =>
+      command === 'check_mirroleap_update' ? {...release, status:'up_to_date'} : 'installed');
     const {result} = renderHook(() => useStartupUpdateCheck(true));
     await act(async () => { await vi.advanceTimersByTimeAsync(1400); });
     expect(result.current.startupRelease).toBeNull();
     expect(result.current.showStartupPrompt).toBe(false);
-    expect(invokeMock).toHaveBeenCalledTimes(1);
+    expect(invokeMock).toHaveBeenCalledTimes(2);
   });
 
   it('never checks outside Tauri or after unmounting', async () => {
@@ -117,18 +118,35 @@ describe('once-per-launch startup update check', () => {
   });
 
   it('never suggests a downgrade or untrusted release URL', async () => {
-    invokeMock.mockResolvedValueOnce({...release, status: 'ahead'});
+    invokeMock.mockImplementation(async (command: string) =>
+      command === 'check_mirroleap_update' ? {...release, status: 'ahead'} : 'installed');
     const a = renderHook(() => useStartupUpdateCheck(true));
     await act(async () => { await vi.advanceTimersByTimeAsync(1400); });
     expect(a.result.current.startupRelease).toBeNull();
     expect(a.result.current.showStartupPrompt).toBe(false);
     a.unmount();
-    invokeMock.mockReset().mockResolvedValueOnce({
-      ...release, releaseUrl: 'https://evil.invalid/fake'});
+    invokeMock.mockReset().mockImplementation(async (command: string) =>
+      command === 'check_mirroleap_update' ? {
+        ...release, releaseUrl: 'https://evil.invalid/fake'} : 'installed');
     const b = renderHook(() => useStartupUpdateCheck(true));
     await act(async () => { await vi.advanceTimersByTimeAsync(1400); });
     expect(b.result.current.startupRelease).toBeNull();
     expect(b.result.current.showStartupPrompt).toBe(false);
-    expect(invokeMock).toHaveBeenCalledTimes(1);
+    expect(invokeMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps local Linux builds off the Windows startup update channel across launches', async () => {
+    invokeMock.mockImplementation(async (command: string) =>
+      command === 'get_app_install_kind' ? 'community' : release);
+    const first = renderHook(() => useStartupUpdateCheck(true));
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+    expect(first.result.current.startupInstallKind).toBe('community');
+    expect(first.result.current.showStartupPrompt).toBe(false);
+    expect(first.result.current.checking).toBe(false);
+    first.unmount();
+    const second = renderHook(() => useStartupUpdateCheck(true));
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+    expect(second.result.current.showStartupPrompt).toBe(false);
+    expect(invokeMock).not.toHaveBeenCalledWith('check_mirroleap_update');
   });
 });

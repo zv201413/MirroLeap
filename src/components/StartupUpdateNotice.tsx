@@ -7,7 +7,7 @@ import {useI18n} from '../i18n';
 
 type Props = {
     release: AppUpdateInfo;
-    installKind: 'installed' | 'portable' | 'other';
+    installKind: 'installed' | 'portable' | 'other' | 'community';
     running: boolean;
     onDismiss: () => void;
 };
