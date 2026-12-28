@@ -196,6 +196,9 @@ function App() {
       const runCheck = async () => {
         try {
           const { invoke } = await import('@tauri-apps/api/core');
+          // The local Linux build keeps both update paths manual. Android
+          // engine releases must not interrupt opening the iOS receiver.
+          if (await invoke<string>('get_app_install_kind') === 'community') return;
           const updateRes: any = await invoke('check_scrcpy_update', { customPath: config.scrcpyPath });
           if (updateRes && updateRes.update_available) {
             showAlert(

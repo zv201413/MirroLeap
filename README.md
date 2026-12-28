@@ -24,6 +24,8 @@ Ubuntu 使用系统的 `uxplay`、`avahi-daemon`、`gstreamer1.0-plugins-bad` �
 
 Linux 本地改造版不在启动时提示下载上游 Windows 更新包。手动检查更新仅用于查看上游版本说明；需要更新时合并源码并重新打包，以保留 Linux 扫码投屏和文件传输。上游 EXE、MSI 和 Windows ZIP 不适用于本安装。
 
+Android 的 scrcpy 核心也不在启动时弹出更新提示；可在设置中手动下载核心组件。scrcpy 更新只影响 Android 投屏，使用 iPhone / iPad 无需因此更新。
+
 ### Windows
 
 - **USB**。插线并解锁，弹出提示时点「信任」，然后在电脑上点「USB投屏」。
