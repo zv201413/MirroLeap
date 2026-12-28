@@ -10,6 +10,7 @@ __pycache__/
 *.pyc
 hq/upstream-src/
 hq/upstream-build/
+build/ios-receiver/
 
 # Logs
 logs

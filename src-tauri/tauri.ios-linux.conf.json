@@ -1,0 +1,14 @@
+{
+  "bundle": {
+    "createUpdaterArtifacts": false,
+    "linux": {
+      "deb": {
+        "files": {
+          "/usr/lib/mirroleap/uxplay": "../build/ios-receiver/uxplay",
+          "/usr/share/doc/mirro-leap/uxplay/": "../build/ios-receiver/source/"
+        },
+        "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0", "libavahi-compat-libdnssd1", "libgstreamer1.0-0", "libgstreamer-plugins-base1.0-0", "libssl3t64", "libplist-2.0-4"]
+      }
+    }
+  }
+}

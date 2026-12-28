@@ -1,16 +1,26 @@
 use crate::ios_file_exchange::{Exchange, MirrorPhase};
-use std::{process::Stdio, sync::Arc, time::Duration};
+use std::{io::Write, path::PathBuf, process::Stdio, sync::Arc, time::Duration};
 use tokio::{
     process::Command,
     time::{sleep, timeout},
 };
 
-// Drop stale decoded frames if rendering stalls. Keep this AFTER the H.264
-// decoder: dropping compressed reference frames would corrupt later frames.
-const VIDEO_CONVERTER: &str = "queue max-size-buffers=2 max-size-bytes=0 max-size-time=0 leaky=downstream ! videoconvert";
-
 fn command() -> Command {
-    let mut command = Command::new("uxplay");
+    let bundled = "/usr/lib/mirroleap/uxplay";
+    let receiver = if std::path::Path::new(bundled).is_file() {
+        bundled
+    } else {
+        "uxplay"
+    };
+    // Flush receiver messages while it is running, including when launched
+    // from the desktop where stdout is not a terminal.
+    let mut command = if std::path::Path::new("/usr/bin/stdbuf").is_file() {
+        let mut command = Command::new("/usr/bin/stdbuf");
+        command.args(["-oL", "-eL", receiver]);
+        command
+    } else {
+        Command::new(receiver)
+    };
     command
         .env("UXPLAYRC", "/dev/null")
         .stdin(Stdio::null())
@@ -33,25 +43,17 @@ pub(crate) async fn receive_after_scan(exchange: Arc<Exchange>) {
         return;
     };
     exchange.set_mirror_phase(MirrorPhase::Starting, None);
-    let mut child = match command()
-        .args([
-            "-n",
-            &mirror.name,
-            "-nh",
-            "-m",
-            // Interactive mirroring should display frames as they arrive rather
-            // than wait on the client's audio/video timestamps.
-            "-vsync",
-            "no",
-            // Software decoding remains compatible with machines without a
-            // working hardware decoder. Limit frame-thread buffering and load.
-            "-vd",
-            "avdec_h264 max-threads=2",
-            "-vc",
-            VIDEO_CONVERTER,
-        ])
-        .spawn()
-    {
+    let mut receiver = command();
+    receiver.args(["-n", &mirror.name, "-nh", "-m", "-avdec"]);
+    // Keep the original resolution and timestamp synchronization. Diagnose
+    // decoder/transport failures without adding packet-level debug dumps.
+    receiver.env("GST_DEBUG", "2");
+    if let Some(log) = receiver_log() {
+        if let Ok(stderr) = log.try_clone() {
+            receiver.stdout(Stdio::from(log)).stderr(Stdio::from(stderr));
+        }
+    }
+    let mut child = match receiver.spawn() {
         Ok(child) => child,
         Err(error) => {
             exchange.set_mirror_phase(MirrorPhase::Failed, Some(error.to_string()));
@@ -85,4 +87,19 @@ pub(crate) async fn receive_after_scan(exchange: Arc<Exchange>) {
         Err(error) => error.to_string(),
     };
     exchange.set_mirror_phase(MirrorPhase::Failed, Some(detail));
+}
+
+fn receiver_log() -> Option<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let cache = std::env::var_os("XDG_CACHE_HOME")
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))?;
+    let directory = cache.join("com.kb.scrcpy-gui-v3");
+    std::fs::create_dir_all(&directory).ok()?;
+    let mut log = std::fs::OpenOptions::new()
+        .write(true).create(true).truncate(true).mode(0o600)
+        .open(directory.join("ios-receiver.log")).ok()?;
+    writeln!(log, "MirroLeap iOS receiver; started {}", chrono::Local::now()).ok()?;
+    Some(log)
 }

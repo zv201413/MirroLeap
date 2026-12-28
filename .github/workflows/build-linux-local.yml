@@ -34,17 +34,21 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
             libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev patchelf \
             python3-gi gir1.2-gstreamer-1.0 gstreamer1.0-plugins-base \
-            gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
+            gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav \
+            cmake libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            libavahi-compat-libdnssd-dev libplist-dev libx11-dev
+      - name: Build the pinned iOS receiver
+        run: sh scripts/build-ios-uxplay.sh
       - run: npm ci
       - name: Check update interface regressions
         run: npm test -- src/components/__tests__/useStartupUpdateCheck.test.tsx src/components/__tests__/AppUpdateChecker.test.tsx src/components/__tests__/StartupUpdateNotice.test.tsx
       - name: Check QR authentication and file transfers
         working-directory: src-tauri
         run: cargo test --release --locked --lib ios_file_exchange::tests
-      - name: Check iOS rendering under sustained overload
+      - name: Check decoded iOS video pixel integrity
         run: /usr/bin/python3 scripts/check-ios-low-latency.py
       - name: Build the local Linux package
-        run: npm run tauri build -- --ci --no-sign --config src-tauri/tauri.packages.conf.json --bundles deb -- --locked
+        run: npm run tauri build -- --ci --no-sign --config src-tauri/tauri.ios-linux.conf.json --bundles deb -- --locked
       - name: Record package checksums
         working-directory: src-tauri/target/release/bundle/deb
         run: sha256sum *.deb > SHA256SUMS.txt
