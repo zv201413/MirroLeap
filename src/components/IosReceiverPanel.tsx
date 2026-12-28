@@ -1,7 +1,8 @@
 import {useEffect,useState,type FormEvent,type MouseEvent} from 'react';
 import {invoke} from '@tauri-apps/api/core';
-import {Airplay,ArrowLeftRight,CheckCircle2,ChevronDown,ChevronUp,Download,Expand,ExternalLink,QrCode,
+import {Airplay,ArrowLeftRight,CheckCircle2,ChevronDown,ChevronUp,Download,Expand,ExternalLink,
     Info,LoaderCircle,MonitorPlay,Pencil,ShieldCheck,Square,Usb} from 'lucide-react';
+import IosMirrorQr from './IosMirrorQr';
 
 export type IosAirplayStatus = {
     supported:boolean;
@@ -61,8 +62,8 @@ const windowSizes=[
 ];
 type Action='install'|'start'|'stop';
 
-/** All iOS controls are embedded in the home page. No modal is created and
- * no install/start action is dispatched by rendering or by status polling. */
+/** All iOS controls are embedded in the home page. Linux prepares a QR session
+ * automatically; its AirPlay receiver starts only after the phone scans. */
 export default function IosReceiverPanel({locale}:Props) {
     const zh=locale.startsWith('zh');
     const copy=(cn:string,en:string)=>zh?cn:en;
@@ -240,18 +241,15 @@ export default function IosReceiverPanel({locale}:Props) {
     </button>;
 
     if (status?.fileTransferSupported && !status.supported) {
-        const label=status.qrMirroringSupported ? 'iPhone / iPad' : copy('iPhone / iPad 无线文件','iPhone / iPad wireless files');
-        return <section className="ml-card p-3 sm:p-4 mb-3" aria-label={label}>
+        const label=status.qrMirroringSupported ? copy('iPhone / iPad 扫码投屏','Scan to mirror iPhone / iPad') : copy('iPhone / iPad 无线文件','iPhone / iPad wireless files');
+        return <section className="ml-card p-3 sm:p-4 mb-3" aria-label={label} data-testid="ios-home-panel">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <h3 className="text-sm font-bold">{label}</h3>
                 <div className="flex flex-wrap gap-2">
-                    {status.qrMirroringSupported && <button type="button" className="ml-primary-action !w-auto px-3 !min-h-10 inline-flex items-center gap-2"
-                        onClick={()=>void invoke('ios_files_open',{mirroring:true}).catch(error=>setError(String(error)))}>
-                        <QrCode size={16} aria-hidden="true"/>{copy('扫码投屏','Scan to mirror')}
-                    </button>}
                     {fileTransferButton}
                 </div>
             </div>
+            {status.qrMirroringSupported && <IosMirrorQr locale={locale}/>}
             {error && <p className="mt-2 text-sm" role="alert">{error}</p>}
         </section>;
     }

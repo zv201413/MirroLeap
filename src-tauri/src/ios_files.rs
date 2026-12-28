@@ -17,6 +17,21 @@ struct PanelSession {
     exchange: Option<Arc<Exchange>>,
 }
 
+/// The homepage owns its QR session independently of the file-transfer window.
+#[cfg(target_os = "linux")]
+#[derive(Default)]
+pub(crate) struct HomeState {
+    session: Mutex<HomeSession>,
+    preparing: tokio::sync::Mutex<()>,
+}
+
+#[cfg(target_os = "linux")]
+#[derive(Default)]
+struct HomeSession {
+    generation: u64,
+    active: Option<(Ipv4Addr, Arc<Exchange>, Pairing)>,
+}
+
 fn require_panel(window: &Window) -> Result<(), String> {
     if window.label() == WINDOW {
         Ok(())
@@ -88,7 +103,7 @@ pub(crate) fn ios_files_addresses(window: Window) -> Result<Vec<Ipv4Addr>, Strin
     lan_addresses()
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Pairing {
     url: String,
@@ -115,6 +130,22 @@ pub(crate) async fn ios_files_start(
         panel.generation
     };
     let mirroring = mirroring.unwrap_or_default();
+    let (exchange, pairing) = start_exchange(&app, address, mirroring).await?;
+    let mut panel = state.0.lock().unwrap();
+    if panel.generation != generation || panel.exchange.is_some() {
+        exchange.stop();
+        return Err("The transfer window changed while the session was starting".into());
+    }
+    receive_after_scan(&exchange, mirroring);
+    panel.exchange = Some(exchange);
+    Ok(pairing)
+}
+
+async fn start_exchange(
+    app: &AppHandle,
+    address: Ipv4Addr,
+    mirroring: bool,
+) -> Result<(Arc<Exchange>, Pairing), String> {
     #[cfg(target_os = "linux")]
     if mirroring {
         crate::ios_uxplay::check_receiver().await?;
@@ -145,17 +176,102 @@ pub(crate) async fn ios_files_start(
             return Err(error);
         }
     };
-    let mut panel = state.0.lock().unwrap();
-    if panel.generation != generation || panel.exchange.is_some() {
-        exchange.stop();
-        return Err("The transfer window changed while the session was starting".into());
-    }
+    Ok((exchange, Pairing { url, qr_png }))
+}
+
+fn receive_after_scan(exchange: &Arc<Exchange>, mirroring: bool) {
     #[cfg(target_os = "linux")]
     if mirroring {
         tauri::async_runtime::spawn(crate::ios_uxplay::receive_after_scan(exchange.clone()));
     }
-    panel.exchange = Some(exchange);
-    Ok(Pairing { url, qr_png })
+    #[cfg(not(target_os = "linux"))]
+    let _ = (exchange, mirroring);
+}
+
+#[cfg(target_os = "linux")]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct HomePairing {
+    addresses: Vec<Ipv4Addr>,
+    address: Ipv4Addr,
+    #[serde(flatten)]
+    pairing: Pairing,
+    paired: bool,
+    mirror: Option<MirrorStatus>,
+}
+
+/// Reuses the current code while polling or returning from Settings. Serializing
+/// preparation also prevents React StrictMode from starting duplicate receivers.
+#[cfg(target_os = "linux")]
+#[tauri::command]
+pub(crate) async fn ios_mirror_pairing(
+    window: Window,
+    app: AppHandle,
+    address: Option<Ipv4Addr>,
+    renew: Option<bool>,
+) -> Result<HomePairing, String> {
+    if window.label() != "main" {
+        return Err("Open iOS mirroring from the main window".into());
+    }
+    let state = app.state::<HomeState>();
+    let _preparing = state.preparing.lock().await;
+    let addresses = lan_addresses()?;
+    let (generation, selected) = {
+        let mut home = state.session.lock().unwrap();
+        let selected = address
+            .or_else(|| {
+                home.active
+                    .as_ref()
+                    .map(|(ip, _, _)| *ip)
+                    .filter(|ip| addresses.contains(ip))
+            })
+            .or_else(|| addresses.first().copied())
+            .ok_or("No local IPv4 address is available. Connect this PC to Wi-Fi or Ethernet.")?;
+        if !addresses.contains(&selected) {
+            return Err("Select an address on this PC's local network".into());
+        }
+        if let Some((ip, exchange, pairing)) = home.active.as_ref() {
+            if *ip == selected && !renew.unwrap_or_default() && !exchange.is_closed() {
+                return Ok(HomePairing {
+                    addresses,
+                    address: *ip,
+                    pairing: pairing.clone(),
+                    paired: exchange.paired(),
+                    mirror: exchange.mirror(),
+                });
+            }
+        }
+        if let Some((_, exchange, _)) = home.active.take() {
+            exchange.stop();
+        }
+        (home.generation, selected)
+    };
+    let (exchange, pairing) = start_exchange(&app, selected, true).await?;
+    let mut home = state.session.lock().unwrap();
+    if home.generation != generation {
+        exchange.stop();
+        return Err("MirroLeap closed while the QR code was starting".into());
+    }
+    receive_after_scan(&exchange, true);
+    let result = HomePairing {
+        addresses,
+        address: selected,
+        pairing: pairing.clone(),
+        paired: exchange.paired(),
+        mirror: exchange.mirror(),
+    };
+    home.active = Some((selected, exchange, pairing));
+    Ok(result)
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn stop_home(app: &AppHandle) {
+    let state = app.state::<HomeState>();
+    let mut home = state.session.lock().unwrap();
+    home.generation = home.generation.wrapping_add(1);
+    if let Some((_, exchange, _)) = home.active.take() {
+        exchange.stop();
+    }
 }
 
 pub(crate) fn pairing_qr(payload: &str) -> Result<String, String> {

@@ -159,6 +159,8 @@ pub fn run() {
             #[cfg(any(target_os = "windows", target_os = "linux"))]
             {
                 app.manage(ios_files::PanelState::default());
+                #[cfg(target_os = "linux")]
+                app.manage(ios_files::HomeState::default());
                 app.manage(android_qr::AndroidQrState::default());
             }
             #[cfg(target_os = "windows")]
@@ -193,6 +195,8 @@ pub fn run() {
                 ios_airplay::shutdown(window.app_handle());
                 android_qr::shutdown(window.app_handle());
                 ios_files::stop(window.app_handle());
+                #[cfg(target_os = "linux")]
+                ios_files::stop_home(window.app_handle());
                 if let Some(panel) = window.app_handle().get_webview_window(ios_files::WINDOW) {
                     let _ = panel.close();
                 }
@@ -229,6 +233,8 @@ pub fn run() {
             ios_usb::ios_usb_control,
             #[cfg(any(target_os = "windows", target_os = "linux"))]
             ios_files::ios_files_open,
+            #[cfg(target_os = "linux")]
+            ios_files::ios_mirror_pairing,
             #[cfg(any(target_os = "windows", target_os = "linux"))]
             ios_files::ios_files_addresses,
             #[cfg(any(target_os = "windows", target_os = "linux"))]
@@ -305,6 +311,8 @@ pub fn run() {
                 ios_airplay::shutdown(app);
                 android_qr::shutdown(app);
                 ios_files::stop(app);
+                #[cfg(target_os = "linux")]
+                ios_files::stop_home(app);
             }
             #[cfg(not(any(target_os = "windows", target_os = "linux")))]
             let _=(app,event);

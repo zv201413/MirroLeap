@@ -40,8 +40,10 @@ jobs:
       - name: Build the pinned iOS receiver
         run: sh scripts/build-ios-uxplay.sh
       - run: npm ci
-      - name: Check update interface regressions
-        run: npm test -- src/components/__tests__/useStartupUpdateCheck.test.tsx src/components/__tests__/AppUpdateChecker.test.tsx src/components/__tests__/StartupUpdateNotice.test.tsx
+      - name: Check homepage QR and update interface regressions
+        run: npm test -- src/components/__tests__/IosMirrorQr.test.tsx src/components/__tests__/IosReceiverPanel.test.tsx src/components/__tests__/CompactDashboard.test.tsx src/components/__tests__/useStartupUpdateCheck.test.tsx src/components/__tests__/AppUpdateChecker.test.tsx src/components/__tests__/StartupUpdateNotice.test.tsx
+      - name: Check iOS homepage controls
+        run: python3 scripts/check_ios_airplay.py
       - name: Check QR authentication and file transfers
         working-directory: src-tauri
         run: cargo test --release --locked --lib ios_file_exchange::tests

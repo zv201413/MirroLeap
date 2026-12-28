@@ -65,8 +65,8 @@ assert "SDL_WINDOWS_DPI_AWARENESS" in native and "permonitorv2" in native
 assert "IOS_USB_KEY" in shared_frame
 assert "refresh_control_snapshot" in shared_frame
 assert "ios_airplay_window_action" in ui
-assert home.index('className="ml-dashboard-grid') < home.index('<IosReceiverPanel locale={locale}/>') < home.index('className="ml-home-footer')
-assert 'data-testid="ios-after-android"' in home
+assert home.index('<IosReceiverPanel locale={locale}/>') < home.index('className="ml-dashboard-grid') < home.index('className="ml-home-footer')
+assert 'data-testid="ios-before-android"' in home
 assert "quality_cap" in native and "2868" in native and "3840" in native
 assert "ios_device_frame::start" in native and "ios_device_frame::close" in native
 assert "mod ios_device_frame;" in lib
